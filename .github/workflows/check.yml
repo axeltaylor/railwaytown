@@ -1,5 +1,9 @@
 name: Check and deploy
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches-ignore: [production]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -19,32 +23,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
       - run: npm exec -- wrangler deploy --dry-run
-      - uses: actions/upload-artifact@v7
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          name: playroom
-          path: dist/
-          if-no-files-found: error
-  deploy:
+  promote:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://railwaytown.com
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with:
-          name: playroom
-          path: dist/
-      - name: Deploy to railwaytown.com
-        run: npm exec -- wrangler deploy
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          fetch-depth: 0
+      - name: Advance the Cloudflare production branch
+        run: git push origin HEAD:refs/heads/production
