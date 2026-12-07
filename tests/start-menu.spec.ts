@@ -7,6 +7,7 @@ test('shows Railway Town and opens the original maker icon link in a new tab', a
   context,
   hasTouch,
 }, testInfo) => {
+  test.slow(); // This test captures several WebGL frames on software-rendered CI runners.
   await context.route('https://taylor.cat/', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Maker site</title>' }),
   );
@@ -43,16 +44,19 @@ test('shows Railway Town and opens the original maker icon link in a new tab', a
   expect(await demo.evaluate((canvas: HTMLCanvasElement) => !!canvas.getContext('webgl2'))).toBe(
     true,
   );
-  const frame = await demo.screenshot({ scale: 'css' });
-  await expect.poll(async () => frame.equals(await demo.screenshot({ scale: 'css' }))).toBe(false);
+  const clip = await demo.boundingBox();
+  if (!clip) throw new Error('The visible demo canvas has no bounds');
+  const captureDemo = () => page.screenshot({ clip, scale: 'css' });
+  const frame = await captureDemo();
+  await expect.poll(async () => frame.equals(await captureDemo())).toBe(false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   if (!hasTouch) {
     await maker.hover();
     await expect(makerImage).toHaveCSS('animation-name', 'none');
     await page.mouse.move(0, 0);
   }
-  const still = await demo.screenshot({ scale: 'css' });
-  expect(still.equals(await demo.screenshot({ scale: 'css' }))).toBe(true);
+  const still = await captureDemo();
+  expect(still.equals(await captureDemo())).toBe(true);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
   await page.screenshot({ path: testInfo.outputPath('start-menu.png') });
 

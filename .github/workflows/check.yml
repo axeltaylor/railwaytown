@@ -2,7 +2,9 @@ name: Check and deploy
 on:
   push:
     branches-ignore: [production]
+    paths-ignore: ['docs/**', 'README.md', 'AGENTS.md']
   pull_request:
+    paths-ignore: ['docs/**', 'README.md', 'AGENTS.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run check
   browser:
+    name: Playwright (${{ matrix.project }}, part ${{ matrix.shard }} of 2)
     strategy:
       fail-fast: false
       matrix:
