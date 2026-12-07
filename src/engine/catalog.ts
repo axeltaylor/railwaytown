@@ -1,0 +1,83 @@
+import { Group, Mesh, type Material, type Texture } from 'three';
+import {
+  buildBus,
+  buildCoach,
+  buildCrossing,
+  buildEngine,
+  buildLoadedWagon,
+  buildMilk,
+  buildPasture,
+  buildPond,
+  buildStation,
+  buildTree,
+  buildTunnel,
+  buildWagon,
+  buildWaterTower,
+  createPalette,
+} from '../art';
+import { buildTrack, type Segment } from '../track';
+
+const toys = {
+  engine: buildEngine,
+  coach: buildCoach,
+  tree: buildTree,
+  station: buildStation,
+  pond: buildPond,
+  pasture: buildPasture,
+  'water-tower': buildWaterTower,
+  tunnel: buildTunnel,
+  crossing: buildCrossing,
+  bus: buildBus,
+  wagon: buildWagon,
+  'loaded-wagon': buildLoadedWagon,
+  milk: buildMilk,
+};
+export type Toy = keyof typeof toys;
+export type Recipe = Toy | Segment;
+
+export function recipeKey(recipe: Recipe) {
+  if (typeof recipe === 'string') return recipe;
+  return recipe.variant + '/' + (recipe.feature === 'crossing' ? 'crossing' : recipe.kind);
+}
+
+/** One local model supplies the playfield, toy box thumbnail and print export. */
+export function createCatalog() {
+  const palette = createPalette();
+  const prototypes = new Map<string, Group>();
+
+  function model(recipe: Recipe): Group {
+    const key = recipeKey(recipe);
+    let item = prototypes.get(key);
+    if (!item) {
+      item =
+        typeof recipe === 'string'
+          ? toys[recipe](palette)
+          : recipe.feature === 'crossing'
+            ? buildCrossing(palette, recipe.variant)
+            : buildTrack(recipe.kind, recipe.variant, palette);
+      prototypes.set(key, item);
+    }
+    return item;
+  }
+
+  return {
+    palette,
+    model,
+    instance: (recipe: Recipe) => model(recipe).clone(),
+    dispose() {
+      const geometries = new Set<Mesh['geometry']>();
+      for (const root of prototypes.values())
+        root.traverse((node) => {
+          if (node instanceof Mesh) geometries.add(node.geometry);
+        });
+      geometries.forEach((geometry) => geometry.dispose());
+      const textures = new Set<Texture>();
+      for (const mat of Object.values(palette)) {
+        if (mat.map) textures.add(mat.map);
+        (mat as Material).dispose();
+      }
+      textures.forEach((texture) => texture.dispose());
+    },
+  };
+}
+export type Catalog = ReturnType<typeof createCatalog>;

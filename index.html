@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fcf6e8" />
+    <meta
+      name="description"
+      content="Build a wooden railway, run a little train, and 3D print your favorite pieces."
+    />
+    <link rel="icon" type="image/webp" href="/start-menu/railway-town.webp" />
+    <title>Railway Town · Wooden railway playroom</title>
+  </head>
+  <body>
+    <main id="start-menu" class="start-menu" aria-labelledby="town-title">
+      <div class="start-menu-panel">
+        <div class="start-menu-content">
+          <img
+            class="start-menu-logo"
+            src="/start-menu/railway-town.webp"
+            width="360"
+            height="360"
+            alt=""
+          />
+          <h1 id="town-title"><span>Railway</span> <span>Town</span></h1>
+          <div class="start-menu-actions">
+            <button
+              type="button"
+              class="start-button start-button-primary"
+              id="continue-town"
+              hidden
+            >
+              Continue town
+            </button>
+            <button type="button" class="start-button" id="save-town" hidden>
+              Save to another slot
+            </button>
+            <button type="button" class="start-button start-button-primary" id="new-town" disabled>
+              New town
+            </button>
+            <button type="button" class="start-button" id="load-town" disabled>Load town</button>
+          </div>
+          <p class="start-menu-message" role="status"></p>
+        </div>
+      </div>
+      <div
+        class="start-menu-demo"
+        role="img"
+        aria-label="A wooden train circling a miniature town"
+      ></div>
+      <footer class="start-menu-footer">
+        <a
+          class="start-menu-maker"
+          href="https://taylor.cat"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="taylor.cat (opens in a new tab)"
+        >
+          <img src="/start-menu/taylor-cat.svg" width="40" height="40" alt="" />
+        </a>
+      </footer>
+      <dialog class="start-menu-confirm" aria-labelledby="slot-title">
+        <h2 id="slot-title"></h2>
+        <p id="slot-note" role="status"></p>
+        <div class="start-menu-actions" id="slot-choices"></div>
+        <button type="button" class="slot-cancel">Cancel</button>
+      </dialog>
+    </main>
+    <main id="playroom" aria-label="Railway Town wooden railway playroom" hidden></main>
+    <noscript>Turn on JavaScript to build your wooden railway.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

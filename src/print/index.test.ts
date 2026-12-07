@@ -1,0 +1,210 @@
+import { describe, expect, it } from 'vitest';
+import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
+import {
+  buildBus,
+  buildCoach,
+  buildCrossing,
+  buildEngine,
+  buildLoadedWagon,
+  buildMilk,
+  buildPasture,
+  buildPond,
+  buildStation,
+  buildTree,
+  buildTunnel,
+  buildWagon,
+  buildWaterTower,
+  type Palette,
+} from '../art';
+import { buildTrack } from '../track';
+import {
+  DECK_KINDS,
+  HILL_APPROACHES,
+  IN_PLACE_KINDS,
+  endElevation,
+  DECK_HEIGHT,
+  TRACK_VARIANTS,
+} from '../track/path';
+import { HALF_WIDTH } from '../track/dimensions';
+import { makeSTL } from './index';
+
+const wood = new MeshStandardMaterial();
+const palette = new Proxy({}, { get: () => wood }) as Palette;
+
+async function inspect(stl: Blob) {
+  expect(stl.type).toBe('model/stl');
+  const data = new DataView(await stl.arrayBuffer());
+  const count = data.getUint32(80, true);
+  expect(count).toBeGreaterThan(0);
+  expect(data.byteLength).toBe(84 + count * 50);
+
+  const min = new Vector3(Infinity, Infinity, Infinity);
+  const max = new Vector3(-Infinity, -Infinity, -Infinity);
+  const cross = new Vector3();
+  const edges = new Map<string, { count: number; direction: number }>();
+  let volume = 0;
+  let minimumArea = Infinity;
+  for (let i = 0; i < count; i++) {
+    const offset = 84 + 50 * i + 12;
+    const vertices = [0, 12, 24].map(
+      (bytes) =>
+        new Vector3(
+          data.getFloat32(offset + bytes, true),
+          data.getFloat32(offset + bytes + 4, true),
+          data.getFloat32(offset + bytes + 8, true),
+        ),
+    );
+    const [a, b, c] = vertices;
+    volume += a.dot(cross.crossVectors(b, c)) / 6;
+    minimumArea = Math.min(
+      minimumArea,
+      cross.crossVectors(b.clone().sub(a), c.clone().sub(a)).length(),
+    );
+    for (const p of vertices) {
+      min.min(p);
+      max.max(p);
+    }
+    const keys = vertices.map((vertex) => vertex.toArray().join(','));
+    for (let v = 0; v < 3; v++) {
+      const from = keys[v];
+      const to = keys[(v + 1) % 3];
+      const forward = from < to;
+      const key = forward ? `${from}/${to}` : `${to}/${from}`;
+      const edge = edges.get(key) ?? { count: 0, direction: 0 };
+      edge.count++;
+      edge.direction += forward ? 1 : -1;
+      edges.set(key, edge);
+    }
+  }
+  expect(min.z).toBe(0);
+  expect(volume).toBeGreaterThan(0);
+  expect(minimumArea).toBeGreaterThan(0);
+  expect(
+    [...edges.values()].filter((edge) => edge.count !== 2 || edge.direction !== 0),
+  ).toHaveLength(0);
+  return { size: max.sub(min), volume };
+}
+
+describe('STL export', () => {
+  it('exports routed track in millimeters with the base flat on Z = 0', async () => {
+    const model = buildTrack('straight', 'classic', palette);
+    const { size } = await inspect(await makeSTL(model));
+    expect(size.toArray()).toEqual([expect.closeTo(153.3, 5), 40, 10]);
+  });
+
+  it('unions overlapping boxes and preserves model transforms without mutating them', async () => {
+    const model = new Group();
+    model.position.y = -4;
+    const block = new Mesh(new BoxGeometry(10, 5, 6), wood);
+    const extension = block.clone();
+    extension.position.x = 5;
+    model.add(block, extension);
+    const { size, volume } = await inspect(await makeSTL(model));
+    expect(size.toArray()).toEqual([15, 6, 5]);
+    expect(volume).toBeCloseTo(450);
+    expect(model.position.y).toBe(-4);
+    expect(extension.matrix.elements[12]).toBe(0);
+  });
+
+  it('leaves room for the original track, engine, coach and loaded wagon through the tunnel', () => {
+    const tunnel = buildTunnel(palette);
+    tunnel.updateMatrixWorld(true);
+    const height =
+      6.8 +
+      Math.max(
+        ...[buildEngine, buildCoach, buildLoadedWagon].map(
+          (build) => new Box3().setFromObject(build(palette)).max.y,
+        ),
+      );
+    const right = new Vector3(1, 0, 0);
+    for (const z of [-HALF_WIDTH, 0, HALF_WIDTH]) {
+      for (let y = 0.1; y <= height + 1; y += 0.5) {
+        const ray = new Raycaster(new Vector3(-50, y, z), right);
+        expect(ray.intersectObject(tunnel, true)).toHaveLength(0);
+      }
+    }
+  });
+
+  for (const kind of DECK_KINDS) {
+    it(`clears the lower train and keeps both upper wheel channels on the ${kind}`, () => {
+      const model = buildTrack(kind, 'classic', palette);
+      model.updateMatrixWorld(true);
+      const height =
+        6.8 +
+        Math.max(
+          ...[buildEngine, buildCoach, buildLoadedWagon].map(
+            (build) => new Box3().setFromObject(build(palette)).max.y,
+          ),
+        );
+      for (const lateral of [-HALF_WIDTH, 0, HALF_WIDTH]) {
+        for (let y = 0.1; y < height + 1; y += 0.5) {
+          expect(
+            new Raycaster(new Vector3(70 + lateral, y, -80), new Vector3(0, 0, 1)).intersectObject(
+              model,
+              true,
+            ),
+          ).toHaveLength(0);
+        }
+      }
+      for (const z of [-11.5, 11.5]) {
+        expect(
+          new Raycaster(new Vector3(70, 100, z), new Vector3(0, -1, 0)).intersectObject(
+            model,
+            true,
+          )[0].point.y,
+        ).toBeCloseTo(DECK_HEIGHT + 6.8);
+      }
+    });
+  }
+
+  for (const kind of [
+    ...DECK_KINDS,
+    ...HILL_APPROACHES,
+    ...IN_PLACE_KINDS,
+    'ramp-up',
+    'ramp-down',
+  ] as const) {
+    for (const variant of TRACK_VARIANTS) {
+      it(`prints the ${variant} ${kind} base-down as a watertight piece`, async () => {
+        const { size } = await inspect(await makeSTL(buildTrack(kind, variant, palette)));
+        expect(size.z).toBeGreaterThanOrEqual(
+          Math.max(endElevation(kind, 'start'), endElevation(kind, 'exit')) + 10,
+        );
+      });
+    }
+  }
+
+  it('retains the straight wheel channels through the crossing road', () => {
+    const crossing = buildCrossing(palette, 'meadow');
+    crossing.updateMatrixWorld(true);
+    for (const x of [59, 70, 81]) {
+      for (const z of [-11.5, 11.5]) {
+        const ray = new Raycaster(new Vector3(x, 50, z), new Vector3(0, -1, 0));
+        expect(ray.intersectObject(crossing, true)[0]?.point.y).toBeCloseTo(6.8);
+      }
+    }
+  });
+
+  for (const [name, build] of [
+    ['tree', buildTree],
+    ['engine', buildEngine],
+    ['coach', buildCoach],
+    ['station', buildStation],
+    ['pond', buildPond],
+    ['pasture', buildPasture],
+    ['water tower', buildWaterTower],
+    ['tunnel', buildTunnel],
+    ['road crossing', buildCrossing],
+    ['meadow road crossing', (palette: Palette) => buildCrossing(palette, 'meadow')],
+    ['alpine road crossing', (palette: Palette) => buildCrossing(palette, 'alpine')],
+    ['winter road crossing', (palette: Palette) => buildCrossing(palette, 'winter')],
+    ['bus', buildBus],
+    ['wagon', buildWagon],
+    ['loaded wagon', buildLoadedWagon],
+    ['milk churn', buildMilk],
+  ] as const) {
+    it(`exports a watertight ${name}`, async () => {
+      await inspect(await makeSTL(build(palette)));
+    });
+  }
+});
