@@ -113,6 +113,12 @@ export function createPalette() {
     road: stained(0x9b8c7c, 0.72),
     stone: stained(0xa6a19a, 0.75),
     snow: stained(0xfff1de, 0.67),
+    mountain: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: grain,
+      roughness: 0.68,
+      vertexColors: true,
+    }),
     floor: new THREE.MeshStandardMaterial({ color: 0xf1d3b5, map: maple, roughness: 0.79 }),
   };
 }

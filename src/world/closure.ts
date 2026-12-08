@@ -3,6 +3,7 @@ import {
   DECK_HEIGHT,
   endElevation,
   isCurve,
+  isValley,
   TRACK_KINDS,
   TURN_RADIUS,
   trackLength,
@@ -38,16 +39,20 @@ const UNIT = [TURN_RADIUS, ...TRACK_KINDS.filter((kind) => !isCurve(kind)).map(t
 );
 const MOVES = HEADINGS.flatMap(([cos, sin], heading) =>
   HEIGHTS.map((height) =>
-    TRACK_KINDS.filter((kind) => endElevation(kind, 'start') === height).map((kind) => {
-      const pose = advance({ x: 0, z: 0, heading: 0 }, kind);
-      return {
-        kind,
-        x: Math.round((pose.x * cos - pose.z * sin) / UNIT),
-        z: Math.round((pose.x * sin + pose.z * cos) / UNIT),
-        heading: (heading + Math.round(pose.heading / QUARTER_TURN) + 4) % 4,
-        height: endElevation(kind, 'exit'),
-      };
-    }),
+    // Valleys have the same route as a straight but need more space. Leave
+    // decorative mountain pieces to the child's explicit choices.
+    TRACK_KINDS.filter((kind) => !isValley(kind) && endElevation(kind, 'start') === height).map(
+      (kind) => {
+        const pose = advance({ x: 0, z: 0, heading: 0 }, kind);
+        return {
+          kind,
+          x: Math.round((pose.x * cos - pose.z * sin) / UNIT),
+          z: Math.round((pose.x * sin + pose.z * cos) / UNIT),
+          heading: (heading + Math.round(pose.heading / QUARTER_TURN) + 4) % 4,
+          height: endElevation(kind, 'exit'),
+        };
+      },
+    ),
   ),
 );
 const MAX_STEP = Math.max(

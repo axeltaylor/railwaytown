@@ -24,8 +24,15 @@ import {
   endElevation,
   DECK_HEIGHT,
   TRACK_VARIANTS,
+  VALLEY_KINDS,
+  isCurve,
+  trackShape,
+  trackLength,
+  sampleTrack,
+  transformPose,
+  TURN_RADIUS,
 } from '../track/path';
-import { HALF_WIDTH } from '../track/dimensions';
+import { HALF_WIDTH, VALLEY_HALF_WIDTH } from '../track/dimensions';
 import { makeSTL } from './index';
 
 const wood = new MeshStandardMaterial();
@@ -184,6 +191,49 @@ describe('STL export', () => {
       }
     }
   });
+
+  for (const kind of VALLEY_KINDS) {
+    for (const variant of TRACK_VARIANTS) {
+      it(`prints a ${variant} ${kind} with both ridges, unchanged grooves and a clear passage`, async () => {
+        const model = buildTrack(kind, variant, palette);
+        model.updateMatrixWorld(true);
+        const { size } = await inspect(await makeSTL(model));
+        if (kind === 'valley') {
+          expect(size.x).toBeCloseTo(153.3);
+          expect(size.y).toBe(2 * VALLEY_HALF_WIDTH);
+        }
+        expect(size.z).toBeGreaterThan(50);
+        const geometry = (model.children[0] as Mesh).geometry;
+        const points = geometry.getAttribute('position');
+        const direction = trackShape(kind) === 'right' ? 1 : -1;
+        for (const side of [-1, 1]) {
+          let peak = 0;
+          for (let i = 0; i < points.count; i++) {
+            const x = points.getX(i);
+            const z = points.getZ(i);
+            const lateral =
+              side *
+              (isCurve(kind)
+                ? direction * (TURN_RADIUS - Math.hypot(x, TURN_RADIUS - direction * z))
+                : z);
+            const height = points.getY(i);
+            if (lateral > HALF_WIDTH) peak = Math.max(peak, height);
+            // The mountain must not overhang the original train clearance.
+            if (Math.abs(lateral) <= HALF_WIDTH) expect(height).toBeLessThan(14);
+          }
+          expect(peak).toBeGreaterThan(35);
+        }
+        for (const fraction of [0.01, 0.125, 0.25, 0.5, 0.75, 0.875, 0.99]) {
+          const pose = sampleTrack(kind, fraction * trackLength(kind));
+          for (const z of [-11.5, 11.5]) {
+            const point = transformPose(pose, { x: 0, z, heading: 0 });
+            const ray = new Raycaster(new Vector3(point.x, 100, point.z), new Vector3(0, -1, 0));
+            expect(ray.intersectObject(model, true)[0]?.point.y).toBeCloseTo(6.8, 1);
+          }
+        }
+      });
+    }
+  }
 
   for (const [name, build] of [
     ['tree', buildTree],

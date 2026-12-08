@@ -5,6 +5,8 @@ export const CONNECTOR_CENTER = 8.3;
 const CONNECTOR_NECK = 3.1;
 export const HALF_WIDTH = 20;
 export const END_LENGTH = 17;
+export const VALLEY_HALF_WIDTH = 62;
+export const VALLEY_TAPER = 22;
 export const PORTAL_HALF_WIDTH = 28;
 export const HILL_DEPTH = 62;
 export const HILL_PORTAL_DEPTH = 6;
@@ -16,6 +18,11 @@ export const TUNNEL_OPENING_HALF_WIDTH = 23;
 export const CROSSING_HALF_WIDTH = 18;
 export const CROSSING_ROAD_END = 60;
 export const CROSSING_BUS_STOP = 46;
+
+export function valleyHalfWidth(s: number, length: number) {
+  const spread = Math.max(0, Math.min(1, (Math.min(s, length - s) - END_LENGTH) / VALLEY_TAPER));
+  return HALF_WIDTH + (VALLEY_HALF_WIDTH - HALF_WIDTH) * spread;
+}
 
 // Both contours use the same local datum: the exit pose of the earlier piece.
 // A widened neck and larger head leave clearance around the inserted tongue.

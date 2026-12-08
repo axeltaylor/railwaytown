@@ -132,6 +132,48 @@ describe('track placement', () => {
     expect(blocked.valid).toBe(false);
     expect(placeTrack(obstacle, routesOf(obstacle), 'straight', blocked)).toBe(obstacle);
   });
+
+  it('connects successive valleys and reserves their wider footprint for both sides', () => {
+    const routes = routesOf(base);
+    const placement = capPlacement(routes, 'valley', { route: 0, end: 'exit' });
+    const next = placeTrack(base, routes, 'valley', placement, 'alpine');
+    expect(next.segments[1]).toEqual({ kind: 'valley', variant: 'alpine' });
+    expect(isLayout(JSON.parse(JSON.stringify(next)))).toBe(true);
+    const expanded = routesOf(next);
+    expect(capPlacement(expanded, 'valley', { route: 0, end: 'exit' }).valid).toBe(true);
+    expect(capPlacement(expanded, 'left', { route: 0, end: 'exit' }).valid).toBe(true);
+    for (const side of [-1, 1]) {
+      expect(freePlacement(expanded, 'straight', { x: 210, z: side * 70 }, 0).valid).toBe(false);
+      expect(freePlacement(expanded, 'straight', { x: 210, z: side * 85 }, 0).valid).toBe(true);
+      expect(canPlaceScenery(expanded, [], { kind: 'tree', x: 210, z: side * 70 })).toBe(false);
+      expect(canPlaceScenery(expanded, [], { kind: 'tree', x: 210, z: side * 85 })).toBe(true);
+    }
+    const blocked = { ...base, scenery: [{ kind: 'tree' as const, x: 210, z: 70 }] };
+    expect(placeTrack(blocked, routesOf(blocked), 'valley', placement)).toBe(blocked);
+  });
+
+  it.each(['left-valley', 'right-valley'] as const)(
+    'connects a loop of %s pieces and reserves both curved ridges',
+    (kind) => {
+      let layout: Layout = { ...base, segments: [{ kind, variant: 'classic' }] };
+      const first = routesOf(layout);
+      const middle = sampleTrack(kind, trackLength(kind) / 2);
+      for (const side of [-1, 1]) {
+        const blocked = transformPose(middle, { x: 0, z: side * 70, heading: 0 });
+        const clear = transformPose(middle, { x: 0, z: side * 92, heading: 0 });
+        expect(canPlaceScenery(first, [], { kind: 'tree', ...blocked })).toBe(false);
+        expect(canPlaceScenery(first, [], { kind: 'tree', ...clear })).toBe(true);
+      }
+      for (let count = 1; count < 4; count++) {
+        const routes = routesOf(layout);
+        const placement = capPlacement(routes, kind, { route: 0, end: 'exit' });
+        expect(placement.valid).toBe(true);
+        layout = placeTrack(layout, routes, kind, placement);
+      }
+      expect(routesOf(layout)[0].closed).toBe(true);
+      expect(isLayout(layout)).toBe(true);
+    },
+  );
 });
 
 describe('turning placed toys', () => {

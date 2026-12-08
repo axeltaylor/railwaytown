@@ -10,7 +10,15 @@ import {
   TRACK_VARIANTS,
 } from './index';
 
-import { endElevation, isDeck, trackElevation, DECK_HEIGHT } from './path';
+import {
+  endElevation,
+  isDeck,
+  isValley,
+  trackElevation,
+  DECK_HEIGHT,
+  VALLEY_KINDS,
+  trackShape,
+} from './path';
 
 const material = new MeshStandardMaterial();
 const materials = {
@@ -20,10 +28,19 @@ const materials = {
   gold: material,
   stone: material,
   snow: material,
+  mountain: material,
 };
 const origin = { x: 0, z: 0, heading: 0 };
 
 describe('track snapping and sampling', () => {
+  it.each(VALLEY_KINDS)('%s keeps the matching ordinary route and level connectors', (kind) => {
+    const plain = trackShape(kind);
+    expect(trackLength(kind)).toBe(trackLength(plain));
+    expect(advance(origin, kind)).toEqual(advance(origin, plain));
+    expect(endElevation(kind, 'start')).toBe(0);
+    expect(endElevation(kind, 'exit')).toBe(0);
+  });
+
   it('places quarter turns at their exact terminal position and tangent', () => {
     for (const [kind, sign] of [
       ['left', -1],
@@ -177,9 +194,9 @@ describe('printable track surfaces', () => {
         expect(visited.size).toBe(neighbors.size);
         expect(geometry.boundingBox!.min.y).toBe(isDeck(kind) ? DECK_HEIGHT : 0);
         expect(geometry.boundingBox!.max.y).toBeGreaterThanOrEqual(10);
-        expect(geometry.groups.length).toBe(
-          variant === 'classic' ? 1 : variant === 'meadow' ? 4 : variant === 'alpine' ? 3 : 2,
-        );
+        const groupCount =
+          variant === 'classic' ? 1 : variant === 'meadow' ? 4 : variant === 'alpine' ? 3 : 2;
+        expect(geometry.groups.length).toBe(groupCount + (isValley(kind) ? 1 : 0));
       });
     }
   }

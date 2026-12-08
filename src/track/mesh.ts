@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  Color,
   Float32BufferAttribute,
   Group,
   Mesh,
@@ -10,6 +11,7 @@ import {
 import {
   isCurve,
   isDeck,
+  isValley,
   trackElevation,
   sampleTrack,
   trackLength,
@@ -22,11 +24,14 @@ import {
 } from './path';
 import { addBridgeSupport } from './supports';
 import { connectorContour, END_LENGTH, HALF_WIDTH, JOIN_GAP } from './dimensions';
-import { MATERIAL_NAMES, reliefPattern, sampleRelief, type MaterialName } from './relief';
+import { MATERIAL_NAMES, reliefPattern, sampleRelief } from './relief';
+import { sampleValley, valleyColor, valleyHalfProfile } from './valley';
 
 export { CONNECTOR_CENTER } from './dimensions';
 
-export type TrackMaterials = Record<MaterialName, Material>;
+const TRACK_MATERIALS = [...MATERIAL_NAMES, 'mountain'] as const;
+type TrackMaterialName = (typeof TRACK_MATERIALS)[number];
+export type TrackMaterials = Record<TrackMaterialName, Material>;
 
 const RAMP_FOOT_BEVEL = 9;
 export const TRACK_HEIGHT = 10;
@@ -56,22 +61,47 @@ const HALF_PROFILE: [number, number][] = [
   [HALF_WIDTH, 8.9],
 ];
 const PROFILE = [...HALF_PROFILE.map(([z, y]) => [-z, y]).reverse(), ...HALF_PROFILE];
+const VALLEY_HALF_PROFILE = valleyHalfProfile(HALF_PROFILE);
+const VALLEY_PROFILE = [
+  ...VALLEY_HALF_PROFILE.map(([z, y]) => [-z, y] as [number, number]).reverse(),
+  ...VALLEY_HALF_PROFILE,
+];
 
-type Triangle = [number, number, number, MaterialName];
+type Triangle = [number, number, number, TrackMaterialName];
 type Point = [number, number, number];
 
 export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMaterials): Group {
   const length = trackLength(kind);
   const reliefs = reliefPattern(variant, length);
+  const valley = isValley(kind);
+  const profile = valley ? VALLEY_PROFILE : PROFILE;
   const top: Point[] = [];
+  const tints: number[] = [];
   const triangles: Triangle[] = [];
 
-  function point(pose: Pose, x: number, z: number, y: number): number {
+  function surface(
+    s: number,
+    z: number,
+    color = false,
+  ): { z: number; height: number; material: TrackMaterialName; tint?: Color } {
+    const [height, material] = sampleRelief(reliefs, s, z);
+    if (!valley) return { z, height, material };
+    const terrain = sampleValley(s, z, length, kind === 'left-valley');
+    return {
+      z: terrain.z,
+      height: height + terrain.lift,
+      material: terrain.mountain ? 'mountain' : material,
+      tint: color ? valleyColor(terrain.coverage, terrain.fraction, variant) : undefined,
+    };
+  }
+
+  function point(pose: Pose, x: number, z: number, y: number, tint?: Color): number {
     const world = transformPose(pose, { x, z, heading: 0 });
+    if (valley) tints.push(tint?.r ?? 1, tint?.g ?? 1, tint?.b ?? 1);
     return top.push([world.x, y, world.z]) - 1;
   }
 
-  function face(a: number, b: number, c: number, material: MaterialName = 'wood') {
+  function face(a: number, b: number, c: number, material: TrackMaterialName = 'wood') {
     const [ax, , az] = top[a];
     const [bx, , bz] = top[b];
     const [cx, , cz] = top[c];
@@ -84,25 +114,30 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
   for (let row = 0; row <= sections; row++) {
     const s = END_LENGTH + ((length - 2 * END_LENGTH) * row) / sections;
     const pose = sampleTrack(kind, s);
-    rows.push(PROFILE.map(([z, y]) => point(pose, 0, z, y + sampleRelief(reliefs, s, z)[0])));
+    rows.push(
+      profile.map(([z, y]) => {
+        const section = surface(s, z, true);
+        return point(pose, 0, section.z, y + section.height, section.tint);
+      }),
+    );
     if (row === 0) continue;
     const prev = rows[row - 1];
     const current = rows[row];
     const ds = (length - 2 * END_LENGTH) / sections;
-    for (let column = 0; column < PROFILE.length - 1; column++) {
-      const z = PROFILE[column][0];
-      const dz = PROFILE[column + 1][0] - z;
+    for (let column = 0; column < profile.length - 1; column++) {
+      const z = profile[column][0];
+      const dz = profile[column + 1][0] - z;
       face(
         prev[column],
         prev[column + 1],
         current[column],
-        sampleRelief(reliefs, s - (2 * ds) / 3, z + dz / 3)[1],
+        surface(s - (2 * ds) / 3, z + dz / 3).material,
       );
       face(
         prev[column + 1],
         current[column + 1],
         current[column],
-        sampleRelief(reliefs, s - ds / 3, z + (2 * dz) / 3)[1],
+        surface(s - ds / 3, z + (2 * dz) / 3).material,
       );
     }
   }
@@ -110,18 +145,18 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
   for (const entrance of [true, false]) {
     const pose = sampleTrack(kind, entrance ? 0 : length);
     const line = rows[entrance ? 0 : sections];
-    const lip = PROFILE.map(([z, y]) => point(pose, entrance ? JOIN_GAP : -JOIN_GAP, z, y));
+    const lip = profile.map(([z, y]) => point(pose, entrance ? JOIN_GAP : -JOIN_GAP, z, y));
     const contour = connectorContour(entrance).map(([x, z]) => point(pose, x, z, TRACK_HEIGHT));
     const cap = [lip];
     const capSections = !isCurve(kind) ? 1 : 8;
     for (let row = 1; row < capSections; row++) {
       const s = JOIN_GAP + ((END_LENGTH - JOIN_GAP) * row) / capSections;
       const section = sampleTrack(kind, entrance ? s : length - s);
-      cap.push(PROFILE.map(([z, y]) => point(section, 0, z, y)));
+      cap.push(profile.map(([z, y]) => point(section, 0, z, y)));
     }
     cap.push(line);
-    for (let i = 0; i < PROFILE.length - 1; i++) {
-      if (PROFILE[i][0] === -CENTER_EDGE) {
+    for (let i = 0; i < profile.length - 1; i++) {
+      if (profile[i][0] === -CENTER_EDGE) {
         const indices = [
           ...cap.map((row) => row[i]).reverse(),
           ...contour,
@@ -142,7 +177,7 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
   }
 
   const sides = new Map<string, [number, number]>();
-  const byMaterial = MATERIAL_NAMES.map(() => [] as number[]);
+  const byMaterial = TRACK_MATERIALS.map(() => [] as number[]);
   const direction = trackShape(kind) === 'right' ? 1 : -1;
   const curved = isCurve(kind);
   // A cross-section of a bend has one running distance across both wheel channels.
@@ -169,7 +204,7 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
     positions.push(x, underside, z);
   }
   for (const [a, b, c, material] of triangles) {
-    byMaterial[MATERIAL_NAMES.indexOf(material)].push(a, b, c);
+    byMaterial[TRACK_MATERIALS.indexOf(material)].push(a, b, c);
     byMaterial[0].push(a + bottom, c + bottom, b + bottom);
     for (const [from, to] of [
       [a, b],
@@ -204,6 +239,11 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  if (valley) {
+    const colors = new Float32Array(positions.length).fill(1);
+    colors.set(tints);
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  }
   geometry.setIndex(byMaterial.flat());
   let start = 0;
   byMaterial.forEach((indices, material) => {
@@ -214,7 +254,7 @@ export function buildTrack(kind: TrackKind, variant: Variant, materials: TrackMa
   geometry.computeBoundingBox();
   const mesh = new Mesh(
     geometry,
-    MATERIAL_NAMES.map((name) => materials[name]),
+    TRACK_MATERIALS.map((name) => materials[name]),
   );
   mesh.castShadow = true;
   mesh.receiveShadow = true;

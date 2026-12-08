@@ -72,6 +72,38 @@ it('respects scenery and features when converting local tracks', () => {
   expect(hillEdit(layout, routesOf(layout), 0, 2)).toBeUndefined();
 });
 
+it('swaps a straight to a valley without moving its neighbours or changing its style', () => {
+  const layout = town(straightaway());
+  const routes = routesOf(layout);
+  const valley = swapTrack(layout, routes, 0, 2, 'valley');
+  expect(valley.segments[2]).toEqual({ kind: 'valley', variant: 'alpine' });
+  expect(routesOf(valley)[0].spans.map((s) => s.start)).toEqual(
+    routes[0].spans.map((s) => s.start),
+  );
+  expect(hillEdit(valley, routesOf(valley), 0, 2)).toBeUndefined();
+  expect(hillEdit(valley, routesOf(valley), 0, 1)).toBeUndefined();
+  expect(swapTrack(valley, routesOf(valley), 0, 2, 'straight')).toEqual(layout);
+  const occupied: Layout = { ...layout, scenery: [{ kind: 'tree', x: 350, z: 72 }] };
+  expect(swapChoices(occupied, routesOf(occupied), 0, 2)).not.toContain('valley');
+});
+
+it.each(['left', 'right'] as const)(
+  'swaps %s curves to matching valley curves without changing the route',
+  (kind) => {
+    const layout = town(['straight', kind, 'straight']);
+    const routes = routesOf(layout);
+    const choice = `${kind}-valley` as const;
+    expect(swapChoices(layout, routes, 0, 1)).toEqual([choice]);
+    const valley = swapTrack(layout, routes, 0, 1, choice);
+    expect(valley.segments[1]).toEqual({ kind: choice, variant: 'meadow' });
+    expect(routesOf(valley)[0].spans.map((s) => s.start)).toEqual(
+      routes[0].spans.map((s) => s.start),
+    );
+    expect(hillEdit(valley, routesOf(valley), 0, 1)).toBeUndefined();
+    expect(swapTrack(valley, routesOf(valley), 0, 1, kind)).toEqual(layout);
+  },
+);
+
 it('samples all four half-height ramps and validates their joins in a saved layout', () => {
   const [a, b, c, d] = HILL_APPROACHES;
   const raised = town([a, b, 'viaduct', c, d]);

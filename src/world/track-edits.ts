@@ -3,6 +3,8 @@ import {
   DECK_HEIGHT,
   endElevation,
   isGroundTrack,
+  isValley,
+  valleyKind,
   trackShape,
   HILL_APPROACHES,
   TRACK_FEATURES,
@@ -11,11 +13,12 @@ import {
   type Segment,
   type TrackFeature,
   type TrackKind,
+  type ValleyKind,
 } from '../track/path';
 import { measureRoute, origin, replaceRoute, type Layout, type Route } from './layout';
 import { canPlace, clearsHeightEdit, clearsScenery, fitsFeature, type TrackEnd } from './placement';
 
-export type SwapChoice = 'straight' | TrackFeature | DeckKind;
+export type SwapChoice = ReturnType<typeof trackShape> | ValleyKind | TrackFeature | DeckKind;
 type Change = { index: number; piece: Segment };
 export type TrackEdit = { route: number; changes: Change[] };
 
@@ -57,8 +60,16 @@ export function swapChoices(
     return DECK_KINDS.filter(
       (kind) => kind !== span.kind && fitsReplacement(layout, routes, line, index, kind),
     );
-  if (span.kind !== 'straight') return [];
+  if (isValley(span.kind)) {
+    const plain = trackShape(span.kind);
+    return fitsReplacement(layout, routes, line, index, plain) ? [plain] : [];
+  }
+  if (!isGroundTrack(span.kind)) return [];
+  const valley = valleyKind(trackShape(span.kind));
+  const fitsValley = fitsReplacement(layout, routes, line, index, valley);
+  if (span.kind !== 'straight') return fitsValley ? [valley] : [];
   const choices: SwapChoice[] = span.feature ? ['straight'] : [];
+  if (fitsValley) choices.push(valley);
   return [
     ...choices,
     ...TRACK_FEATURES.filter(
@@ -107,6 +118,7 @@ function lowerLegacyHill(route: Route, center: number): Change[] | undefined {
 
 function profileKind(kind: TrackKind, start: number, exit: number): TrackKind | undefined {
   if (
+    isValley(kind) ||
     kind === 'ramp-up' ||
     kind === 'ramp-down' ||
     kind.startsWith('hill-up-') ||

@@ -1,9 +1,11 @@
 import { END_LENGTH } from './dimensions';
 
 export const BASIC_TRACK_KINDS = ['straight', 'left', 'right'] as const;
+export const VALLEY_KINDS = ['valley', 'left-valley', 'right-valley'] as const;
 export const DECK_KINDS = ['viaduct', 'hill-bridge'] as const;
 export const TRAY_TRACK_KINDS = [
   ...BASIC_TRACK_KINDS,
+  ...VALLEY_KINDS,
   'ramp-up',
   'ramp-down',
   ...DECK_KINDS,
@@ -27,6 +29,7 @@ export const IN_PLACE_KINDS = [
 ] as const;
 export const TRACK_KINDS = [...TRAY_TRACK_KINDS, ...HILL_APPROACHES, ...IN_PLACE_KINDS] as const;
 export type DeckKind = (typeof DECK_KINDS)[number];
+export type ValleyKind = (typeof VALLEY_KINDS)[number];
 export const DECK_HEIGHT = 68;
 export const TRACK_VARIANTS = ['classic', 'meadow', 'alpine', 'winter'] as const;
 export const TRACK_FEATURES = ['tunnel', 'crossing'] as const;
@@ -43,15 +46,22 @@ export const TURN_RADIUS = 110;
 export function isDeck(kind: TrackKind): kind is DeckKind {
   return kind === 'viaduct' || kind === 'hill-bridge';
 }
+export function isValley(kind: TrackKind): kind is ValleyKind {
+  return kind === 'valley' || kind === 'left-valley' || kind === 'right-valley';
+}
 export function trackShape(kind: TrackKind): (typeof BASIC_TRACK_KINDS)[number] {
   if (kind.startsWith('left')) return 'left';
   if (kind.startsWith('right')) return 'right';
   return 'straight';
 }
+export function valleyKind(shape: (typeof BASIC_TRACK_KINDS)[number]): ValleyKind {
+  return shape === 'straight' ? 'valley' : `${shape}-valley`;
+}
 export function isCurve(kind: TrackKind) {
   return trackShape(kind) !== 'straight';
 }
 export function isGroundTrack(kind: TrackKind) {
+  // Only the narrow, plain ground pieces may share space with legacy scenery.
   return kind === 'straight' || kind === 'left' || kind === 'right';
 }
 

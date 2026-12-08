@@ -498,7 +498,13 @@
 
 .toy-panel.is-track-picker {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+@media (max-width: 610px) {
+  .toy-panel.is-track-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 485px) {

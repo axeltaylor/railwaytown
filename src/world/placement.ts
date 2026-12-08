@@ -2,12 +2,16 @@ import {
   connectorContour,
   CROSSING_HALF_WIDTH,
   CROSSING_ROAD_END,
+  END_LENGTH,
   HALF_WIDTH,
   HILL_HALF_DEPTH,
   PORTAL_HALF_WIDTH,
   JOIN_GAP,
   TUNNEL_HALF_DEPTH,
   TUNNEL_HALF_WIDTH,
+  VALLEY_HALF_WIDTH,
+  VALLEY_TAPER,
+  valleyHalfWidth,
 } from '../track/dimensions';
 import {
   advance,
@@ -17,6 +21,7 @@ import {
   isCurve,
   isGroundTrack,
   isDeck,
+  isValley,
   sampleTrack,
   trackLength,
   transformPose,
@@ -120,11 +125,22 @@ function polygonsOverlap(a: Polygon, b: Polygon) {
 function body({ start, kind }: Span): Body {
   const sections = isCurve(kind) ? 32 : 1;
   const length = trackLength(kind);
-  const edges = Array.from({ length: sections + 1 }, (_, step) => {
-    const s = (length * step) / sections;
+  const valley = isValley(kind);
+  const distances = Array.from({ length: sections + 1 }, (_, step) => (length * step) / sections);
+  if (valley) {
+    distances.push(
+      END_LENGTH,
+      END_LENGTH + VALLEY_TAPER,
+      length - END_LENGTH - VALLEY_TAPER,
+      length - END_LENGTH,
+    );
+    distances.sort((a, b) => a - b);
+  }
+  const edges = [...new Set(distances)].map((s) => {
     const pose = transformPose(start, sampleTrack(kind, s));
-    const trim = step === 0 ? JOIN_GAP : step === sections ? -JOIN_GAP : 0;
-    return [-HALF_WIDTH, HALF_WIDTH].map((z) => transformPose(pose, { x: trim, z, heading: 0 }));
+    const trim = s === 0 ? JOIN_GAP : s === length ? -JOIN_GAP : 0;
+    const halfWidth = valley ? valleyHalfWidth(s, length) : HALF_WIDTH;
+    return [-halfWidth, halfWidth].map((z) => transformPose(pose, { x: trim, z, heading: 0 }));
   });
   const strips = edges
     .slice(1)
@@ -302,7 +318,7 @@ export function isLegacyScenery({ kind }: Pick<Prop, 'kind'>) {
 /** Automatic routes keep the child's town clear as well as respecting track connectors. */
 export function clearsScenery(start: Pose, kind: TrackKind, scenery: readonly Prop[]) {
   if (!scenery.length) return true;
-  const reach = trackLength(kind) + HALF_WIDTH;
+  const reach = trackLength(kind) + (isValley(kind) ? VALLEY_HALF_WIDTH : HALF_WIDTH);
   const area = {
     minX: start.x - reach,
     maxX: start.x + reach,
