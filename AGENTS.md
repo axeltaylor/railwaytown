@@ -22,6 +22,7 @@ Railway Town is a local-first, browser-only wooden railway for young children. S
 1. Model dimensions use millimeters. The playfield is X/Z, Y is up, and the local entry heads along +X. Increasing heading turns toward +Z. Converting that heading to a Three.js rotation around Y requires a negative sign.
 2. Connectors meet at the exit/entry datum. The centerline, train travel, and exported piece agree for both turn directions. A decorative variant preserves its track length and usable wheel channels.
 3. Printable geometry is a closed solid with consistent winding. Decorations survive a single-color export. Multi-mesh toys must fuse into one connected body. Run the existing manifold and binary STL tests on new recipes.
+   New multicolor-ready toys should use a few named, solid color regions with physical boundaries rather than gradients or vertex colors. Wood grain and lighting are preview effects, not printable color regions.
 4. Save edits and undo steps as layout data. Camera movement, animation frames, and opening a tray leave history untouched.
 5. The initial screen gives the railway the space. Reveal extra controls after the child chooses a tool or taps a toy. Keep button names available to assistive technology even when the visible affordance is a picture.
 

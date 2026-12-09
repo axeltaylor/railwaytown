@@ -140,6 +140,7 @@ export const ca = {
   pond: 'Estany dels ànecs',
   pasture: 'Prat de les ovelles',
   'water-tower': 'Dipòsit d’aigua',
+  cottage: 'Caseta de poble',
   viaduct: 'Viaducte de fusta',
   'hill-bridge': 'Túnel sota el turó',
   'hill-up-low': 'Rampa de pujada inferior',

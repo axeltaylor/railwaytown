@@ -136,6 +136,7 @@ export const en = {
   pond: 'Duck pond',
   pasture: 'Sheep pasture',
   'water-tower': 'Water tower',
+  cottage: 'Village cottage',
   viaduct: 'Wooden viaduct',
   'hill-bridge': 'Grassy hill tunnel',
   'hill-up-low': 'Lower uphill ramp',

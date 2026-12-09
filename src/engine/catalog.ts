@@ -2,6 +2,7 @@ import { Group, Mesh, type Material, type Texture } from 'three';
 import {
   buildBus,
   buildCoach,
+  buildCottage,
   buildCrossing,
   buildEngine,
   buildLoadedWagon,
@@ -25,6 +26,7 @@ const toys = {
   pond: buildPond,
   pasture: buildPasture,
   'water-tower': buildWaterTower,
+  cottage: buildCottage,
   tunnel: buildTunnel,
   crossing: buildCrossing,
   bus: buildBus,

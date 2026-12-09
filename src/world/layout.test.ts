@@ -104,6 +104,7 @@ describe('saved playrooms', () => {
       scenery: [
         ...original.scenery,
         { kind: 'pasture' as const, x: -90, z: 10, heading: Math.PI / 4 },
+        { kind: 'cottage' as const, x: -155, z: 100, heading: Math.PI / 2 },
       ],
       freight: { car: 'wagon', milk: 'wagon' } as const,
     };

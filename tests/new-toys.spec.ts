@@ -104,6 +104,56 @@ test('places and prints the duck pond, sheep pasture and water tower', async ({
   expect((await saved(page)).current.scenery).toHaveLength(3);
 });
 
+test('places, turns, reloads and prints the village cottage', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  await openTown(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Scenery').click();
+  const cottage = button('Village cottage');
+  await expect(cottage).toBeInViewport({ ratio: 1 });
+  const choices = page.locator('.is-scenery-picker .toy-choice');
+  await expect(choices).toHaveCount(6);
+  const rows = await choices.evaluateAll(
+    (buttons) =>
+      new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size,
+  );
+  expect(rows).toBe(isMobile ? 2 : 1);
+  await expect(cottage.locator('img')).toHaveJSProperty('complete', true);
+  expect(
+    await cottage.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth),
+  ).toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath('cottage-tray.png') });
+  await button('From above').click();
+  await cottage.click();
+  const place = button('Place village cottage');
+  const { width, height } = page.viewportSize()!;
+  for (const y of [0.35, 0.61, 0.49, 0.26]) {
+    if (isMobile) await page.touchscreen.tap(width * 0.33, height * y);
+    else await page.mouse.move(width * 0.33, height * y);
+    if (await place.isEnabled()) break;
+  }
+  await expect(place).toBeEnabled();
+  await place.click();
+  const placed = await saved(page);
+  expect(placed.current.scenery.at(-1)).toMatchObject({ kind: 'cottage' });
+  await button('From above').click();
+  await button('Show my town').click();
+  await page.screenshot({ path: testInfo.outputPath('cottage-town.png') });
+  await selectFromStart(page, 5);
+  await button('Rotate village cottage').click();
+  const turned = await saved(page);
+  expect(turned.current.scenery.at(-1)).toMatchObject({ kind: 'cottage', heading: Math.PI / 4 });
+  await reloadTown(page);
+  expect(await saved(page)).toEqual(turned);
+  await selectFromStart(page, 5);
+  await downloadToy(page, 'cottage');
+  await page.keyboard.press('Escape');
+  await button('Undo last action').click();
+  expect(await saved(page)).toEqual(placed);
+});
+
 test('snaps a tunnel and road crossing onto straights and runs the bus without editing the layout', async ({
   page,
   isMobile,

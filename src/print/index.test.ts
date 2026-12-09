@@ -3,6 +3,7 @@ import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Raycaster, Vector
 import {
   buildBus,
   buildCoach,
+  buildCottage,
   buildCrossing,
   buildEngine,
   buildLoadedWagon,
@@ -111,6 +112,41 @@ describe('STL export', () => {
     expect(volume).toBeCloseTo(450);
     expect(model.position.y).toBe(-4);
     expect(extension.matrix.elements[12]).toBe(0);
+  });
+
+  it('keeps the cottage inside its placement footprint with four solid color regions', async () => {
+    const colors = new Map([
+      ['snow', new MeshStandardMaterial({ color: 0xfff1de })],
+      ['roof', new MeshStandardMaterial({ color: 0xc73f35 })],
+      ['darkWood', new MeshStandardMaterial({ color: 0x6a462d })],
+      ['blue', new MeshStandardMaterial({ color: 0x66aabb })],
+    ]);
+    const cottage = buildCottage(Object.fromEntries(colors) as Palette);
+    expect(cottage.children.map((region) => region.name)).toEqual([
+      'Cream walls',
+      'Red roof',
+      'Brown door',
+      'Blue windows',
+    ]);
+    for (const [i, region] of cottage.children.entries()) {
+      region.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        expect(node.material).toBe([...colors.values()][i]);
+        expect(node.geometry.hasAttribute('color')).toBe(false);
+      });
+    }
+    const bounds = new Box3().setFromObject(cottage);
+    expect(bounds.min.x).toBeGreaterThanOrEqual(-27.2);
+    expect(bounds.max.x).toBeLessThanOrEqual(27.2);
+    expect(bounds.min.z).toBeGreaterThanOrEqual(-20);
+    expect(bounds.max.z).toBeLessThanOrEqual(20);
+    expect(bounds.min.y).toBeCloseTo(0);
+    const { size } = await inspect(await makeSTL(cottage));
+    expect(size.toArray()).toEqual([
+      expect.closeTo(bounds.max.x - bounds.min.x, 4),
+      expect.closeTo(bounds.max.z - bounds.min.z, 4),
+      expect.closeTo(bounds.max.y, 4),
+    ]);
   });
 
   it('leaves room for the original track, engine, coach and loaded wagon through the tunnel', () => {

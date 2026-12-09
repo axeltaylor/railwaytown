@@ -663,6 +663,7 @@ export function createUI(
       panel.dataset.view = panelView;
       panel.classList.toggle('is-cap', tray === 'cap');
       panel.classList.toggle('is-track-picker', tray === 'track' && panelView === 'main');
+      panel.classList.toggle('is-scenery-picker', tray === 'scenery');
       panel.classList.toggle(
         'is-fan',
         tray === 'selection' && panelView !== 'main' && panelView !== 'print',

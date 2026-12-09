@@ -218,6 +218,16 @@ describe('turning placed toys', () => {
 });
 
 describe('new toy footprints', () => {
+  it('keeps the cottage roof clear of the rails and neighboring toys, including when turned', () => {
+    const routes = routesOf(base);
+    const cottage = { kind: 'cottage', x: 70, z: 44 } as const;
+    expect(canPlaceScenery(routes, [], cottage)).toBe(true);
+    expect(canPlaceScenery(routes, [], { ...cottage, z: 39 })).toBe(false);
+    expect(canPlaceScenery(routes, [], { ...cottage, heading: Math.PI / 2 })).toBe(false);
+    expect(canPlaceScenery(routes, [cottage], { ...cottage, x: 120 })).toBe(false);
+    expect(canPlaceScenery(routes, [cottage], { ...cottage, x: 130 })).toBe(true);
+  });
+
   it('snaps to a rotated straight and checks clearance on both sides', () => {
     const route = straightRoute(120, 0, Math.PI / 2);
     const routes = routesOf({ ...base, ...route });

@@ -140,6 +140,7 @@ export const es = {
   pond: 'Estanque de patos',
   pasture: 'Prado de ovejas',
   'water-tower': 'Depósito de agua',
+  cottage: 'Casita de pueblo',
   viaduct: 'Viaducto de madera',
   'hill-bridge': 'Túnel bajo la colina',
   'hill-up-low': 'Rampa de subida inferior',

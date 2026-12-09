@@ -192,6 +192,8 @@ function sceneryShape(prop: Prop) {
       return [rectangle(pose, -36, 36, -24, 24)];
     case 'water-tower':
       return [rectangle(pose, -19.5, 19.5, -19, 23)];
+    case 'cottage':
+      return [rectangle(pose, -27.2, 27.2, -20, 20)];
   }
 }
 

@@ -501,9 +501,22 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
+.toy-panel.is-scenery-picker {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 610px) {
   .toy-panel.is-track-picker {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .toy-panel.is-scenery-picker {
+    display: grid;
+    width: min(360px, calc(100vw - 24px));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .toy-panel.is-scenery-picker .toy-choice {
+    padding-inline: 4px;
   }
 }
 
@@ -513,7 +526,8 @@
   }
 }
 
-.toy-panel.is-track-picker .toy-choice {
+.toy-panel.is-track-picker .toy-choice,
+.toy-panel.is-scenery-picker .toy-choice {
   white-space: normal;
   text-align: center;
 }

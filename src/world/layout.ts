@@ -11,7 +11,14 @@ import {
 } from '../track/path';
 import type { Pose, Segment } from '../track/path';
 
-export const SCENERY_KINDS = ['tree', 'station', 'pond', 'pasture', 'water-tower'] as const;
+export const SCENERY_KINDS = [
+  'tree',
+  'station',
+  'pond',
+  'pasture',
+  'water-tower',
+  'cottage',
+] as const;
 export type SceneryKind = (typeof SCENERY_KINDS)[number];
 export type Milk = 'farm' | 'wagon' | 'station';
 export type Freight = { car: 'coach' | 'wagon'; milk: Milk };
