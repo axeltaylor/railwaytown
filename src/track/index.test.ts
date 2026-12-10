@@ -72,35 +72,35 @@ describe('track snapping and sampling', () => {
     }
   });
 
-  it('leaves room around the neck and head between each pair of piece types', () => {
+  // Separate cases preserve the exhaustive pairwise assertions without making
+  // the entire matrix share one timeout on slower CI workers.
+  it.each(TRACK_KINDS)('leaves room around the neck and head after %s', (before) => {
     const ray = new Raycaster();
     const downward = new Vector3(0, -1, 0);
-    for (const before of TRACK_KINDS) {
-      const male = buildTrack(before, 'classic', materials);
-      male.updateMatrixWorld(true);
-      const joint = advance(origin, before);
-      for (const after of TRACK_KINDS) {
-        if (endElevation(before, 'exit') !== endElevation(after, 'start')) continue;
-        const socket = buildTrack(after, 'classic', materials);
-        socket.position.set(joint.x, 0, joint.z);
-        socket.rotation.y = -joint.heading;
-        socket.updateMatrixWorld(true);
-        for (const [x, z, expected] of [
-          [1, 0, 'male'],
-          [8.3, 5, 'male'],
-          [1, 3.3, 'gap'],
-          [8.3, 5.4, 'gap'],
-          [1, 3.7, 'socket'],
-          [8.3, 5.9, 'socket'],
-          [14.1, 0, 'socket'],
-          [0, 8, 'gap'],
-        ] as const) {
-          const point = transformPose(joint, { x, z, heading: 0 });
-          ray.set(new Vector3(point.x, endElevation(before, 'exit') + 20, point.z), downward);
-          ray.far = 20;
-          expect(ray.intersectObject(male).length > 0).toBe(expected === 'male');
-          expect(ray.intersectObject(socket).length > 0).toBe(expected === 'socket');
-        }
+    const male = buildTrack(before, 'classic', materials);
+    male.updateMatrixWorld(true);
+    const joint = advance(origin, before);
+    for (const after of TRACK_KINDS) {
+      if (endElevation(before, 'exit') !== endElevation(after, 'start')) continue;
+      const socket = buildTrack(after, 'classic', materials);
+      socket.position.set(joint.x, 0, joint.z);
+      socket.rotation.y = -joint.heading;
+      socket.updateMatrixWorld(true);
+      for (const [x, z, expected] of [
+        [1, 0, 'male'],
+        [8.3, 5, 'male'],
+        [1, 3.3, 'gap'],
+        [8.3, 5.4, 'gap'],
+        [1, 3.7, 'socket'],
+        [8.3, 5.9, 'socket'],
+        [14.1, 0, 'socket'],
+        [0, 8, 'gap'],
+      ] as const) {
+        const point = transformPose(joint, { x, z, heading: 0 });
+        ray.set(new Vector3(point.x, endElevation(before, 'exit') + 20, point.z), downward);
+        ray.far = 20;
+        expect(ray.intersectObject(male).length > 0).toBe(expected === 'male');
+        expect(ray.intersectObject(socket).length > 0).toBe(expected === 'socket');
       }
     }
   });
