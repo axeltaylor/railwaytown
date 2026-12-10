@@ -84,6 +84,7 @@ test('shows the Christmas logo, winter town and gentle accessible snow', async (
 test('ends Christmas at local midnight without changing saved towns', async ({
   page,
 }, testInfo) => {
+  test.slow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install({ time: new Date('2027-01-06T22:55:00Z') });
   await page.goto('/');
@@ -94,7 +95,30 @@ test('ends Christmas at local midnight without changing saved towns', async ({
   await expect(page.locator('#railway-canvas')).toBeVisible();
   const save = await page.evaluate((key) => localStorage.getItem(key), storageKey);
   expect(save).not.toBeNull();
-  expect(JSON.parse(save!).current.segments[0].variant).toBe('classic');
+  const festive = JSON.parse(save!).current;
+  expect(festive.theme).toBe('christmas');
+  expect(festive.engine).toBe('santa-sleigh');
+  expect(
+    festive.segments.every((piece: { variant: string }) => piece.variant === 'christmas'),
+  ).toBe(true);
+  expect(festive.scenery.map((prop: { kind: string }) => prop.kind)).toContain('christmas-station');
+  const playroom = page.locator('#playroom');
+  const playroomSnow = () =>
+    playroom.evaluate((element) => {
+      const style = getComputedStyle(element, '::before');
+      return {
+        animation: style.animationName,
+        events: style.pointerEvents,
+        content: style.content,
+      };
+    });
+  await expect(playroom).toHaveClass(/\bchristmas\b/);
+  await expect
+    .poll(playroomSnow)
+    .toMatchObject({ animation: 'none', content: '""', events: 'none' });
+  await page.screenshot({ path: testInfo.outputPath('christmas-new-town.png') });
+  await button('Track pieces').click();
+  await expect(page.getByRole('button', { name: /Build style.*Christmas/ })).toBeVisible();
   await button('Main menu').click();
   await checkSeason(page, true);
   await page.clock.fastForward(6 * 60_000);
@@ -106,6 +130,27 @@ test('ends Christmas at local midnight without changing saved towns', async ({
   await page.screenshot({ path: testInfo.outputPath('classic-homepage.png') });
   await button('Continue town · Slot 1').click();
   await expect(page.locator('#railway-canvas')).toBeVisible();
+  await expect(playroom).toHaveClass(/\bchristmas\b/);
+  await page.reload();
+  await button('Load town').click();
+  await page.getByRole('button', { name: /^Slot 1 / }).click();
+  await expect(playroom).toHaveClass(/\bchristmas\b/);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(playroomSnow).toMatchObject({ animation: 'christmas-snow', events: 'none' });
+  expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(save);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await button('Main menu').click();
+  await button('New town').click();
+  await button('Slot 2 Empty').click();
+  await expect(playroom).not.toHaveClass(/\bchristmas\b/);
+  await expect.poll(playroomSnow).toMatchObject({ animation: 'none', content: 'none' });
+  const normal = await page.evaluate(
+    (key) => JSON.parse(localStorage.getItem(key + '.slot2')!).current,
+    storageKey,
+  );
+  expect(normal.theme).toBeUndefined();
+  expect(normal.engine).toBeUndefined();
+  expect(normal.segments[0].variant).toBe('classic');
 });
 
 test('automatically starts Christmas again on December 1', async ({ page }) => {

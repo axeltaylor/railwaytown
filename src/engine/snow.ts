@@ -9,7 +9,7 @@ import {
   type Material,
 } from 'three';
 import { poseOnRoute, type Route } from '../world/layout';
-import { transformPose } from '../track/path';
+import { isGroundTrack, sampleTrack, transformPose } from '../track/path';
 
 const smooth = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
@@ -44,7 +44,20 @@ export function buildDemoSnow(
     );
   });
 
-  for (const poses of centerlines) {
+  // Ground shoulders must not float beside bridges or cover tunnels and roads.
+  const groundBands = routes.flatMap((route, index) => {
+    const bareGround = (span: Route['spans'][number]) => isGroundTrack(span.kind) && !span.feature;
+    if (route.spans.every(bareGround)) return [centerlines[index]];
+    return route.spans.filter(bareGround).map((span) => {
+      const length = span.end - span.offset;
+      const rows = Math.ceil(length / 2.8);
+      return Array.from({ length: rows + 1 }, (_, row) => ({
+        ...transformPose(span.start, sampleTrack(span.kind, (row / rows) * length)),
+        elevation: 0,
+      }));
+    });
+  });
+  for (const poses of groundBands) {
     // A thin dusting between the two wheel grooves, with deeper snow along
     // the outside shoulders and a rounded skirt that buries the wooden sides.
     const shoulder = [

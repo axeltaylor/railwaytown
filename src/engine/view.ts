@@ -26,7 +26,13 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { buildFloor } from '../art';
 import { roadHeight } from '../art/railway';
 import type { Pose, TrackKind } from '../track';
-import { trackLength, transformPose, type TrackFeature, type Variant } from '../track/path';
+import {
+  isGroundTrack,
+  trackLength,
+  transformPose,
+  type TrackFeature,
+  type Variant,
+} from '../track/path';
 import {
   type Layout,
   type Route,
@@ -86,12 +92,12 @@ export function createView(
   host: HTMLElement,
   {
     demo = false,
-    winterDemo = false,
+    snowy = false,
     onFollowStop,
     onAboveInterrupt,
   }: {
     demo?: boolean;
-    winterDemo?: boolean;
+    snowy?: boolean;
     onFollowStop?: () => void;
     onAboveInterrupt?: (above: boolean) => void;
   } = {},
@@ -121,7 +127,6 @@ export function createView(
   renderer.toneMappingExposure = 1.12;
 
   const scene = new Scene();
-  const snowy = demo && winterDemo;
   scene.background = new Color(snowy ? 0xeaf2f8 : 0xf4ddbd);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 5000);
   camera.position.set(44, 335, 580);
@@ -164,7 +169,7 @@ export function createView(
   scene.add(floor.group);
 
   const world = new Group();
-  let demoSnow: ReturnType<typeof buildDemoSnow> | undefined;
+  let townSnow: ReturnType<typeof buildDemoSnow> | undefined;
   const loopGhost = new Group();
   const engine = new Group();
   let engineKind = 'engine';
@@ -525,8 +530,8 @@ export function createView(
       }
       return images[key];
     },
-    showTown() {
-      cameraMotion.showTown([world, ...cars]);
+    showTown(immediately = false) {
+      cameraMotion.showTown([world, ...cars], immediately);
     },
     setAbove: cameraMotion.setAbove,
     setFollowing: cameraMotion.setFollowing,
@@ -626,6 +631,12 @@ export function createView(
           if (bounds.max.y > 24) flightObstacles.push(bounds);
         }
       }
+      if (snowy) {
+        for (const [span, part] of trackParts) {
+          if (span.feature || !isGroundTrack(span.kind))
+            sceneryBounds.push(new Box3().setFromObject(part));
+        }
+      }
       layout.scenery.forEach((prop, index) => {
         const part = catalog.instance(prop.kind);
         place(part, sceneryPose(prop));
@@ -634,12 +645,12 @@ export function createView(
         if (snowy) sceneryBounds.push(new Box3().setFromObject(part));
       });
       if (snowy) {
-        demoSnow?.dispose();
-        demoSnow = buildDemoSnow(routes, sceneryBounds, {
+        townSnow?.dispose();
+        townSnow = buildDemoSnow(routes, sceneryBounds, {
           material: floor.surface.material,
           halfWidth: floorHalfWidth,
         });
-        scene.add(demoSnow.group);
+        scene.add(townSnow.group);
       }
       dirty = true;
     },
@@ -829,7 +840,7 @@ export function createView(
       gateTargetMaterial.dispose();
       previewFinishes.forEach((material) => material.dispose());
       tinted.forEach((material) => material.dispose());
-      demoSnow?.dispose();
+      townSnow?.dispose();
       disposeSantaFlight?.();
       floor.group.traverse((node) => {
         if (!(node instanceof Mesh)) return;

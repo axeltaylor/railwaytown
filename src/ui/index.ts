@@ -134,6 +134,7 @@ export function createUI(
   container: HTMLElement,
   callbacks: UICallbacks,
   images: Record<string, string>,
+  initialBuildVariant: Variant = 'classic',
 ) {
   const root = document.createElement('div');
   root.className = 'toy-ui';
@@ -253,7 +254,7 @@ export function createUI(
     swap: 'toy-swap',
   } as const;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let buildVariant: Variant = 'classic';
+  let buildVariant: Variant = initialBuildVariant;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let liveMessage: { key: MessageKey; piece?: SceneryKind } | undefined;
 

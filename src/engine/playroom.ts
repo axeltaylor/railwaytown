@@ -79,7 +79,10 @@ function crossingKey({ start }: Route['spans'][number]) {
 export function startPlayroom(host: HTMLElement, history: TownHistory, returnToMenu: () => void) {
   let following = false;
   let above = false;
+  const snowy = history.layout.theme === 'christmas';
+  host.classList.toggle('christmas', snowy);
   const view = createView(host, {
+    snowy,
     onFollowStop() {
       following = false;
       ui.setState({ following });
@@ -770,8 +773,10 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       },
     },
     view.images,
+    snowy ? 'christmas' : 'classic',
   );
   rebuild();
+  if (snowy) view.showTown(true);
 
   function handleTap(x: number, y: number, pointerType: string) {
     if (previewEdit && view.hitEditPreview(x, y)) return buildHeightPreview();

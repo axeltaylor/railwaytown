@@ -43,11 +43,12 @@ export function openPlayroom(
   storage?: TownStorage,
   source: 'saved' | 'new' = 'saved',
   slot: TownSlot = 1,
+  christmas = false,
 ) {
   const record = readTown(storage, slot);
   const saved = source === 'saved' ? record.town : undefined;
   let revision = record.raw;
-  let current = saved?.current ?? starterLayout();
+  let current = saved?.current ?? starterLayout(source === 'new' && christmas);
   let persisted = !!saved;
   const past = saved?.past ?? [];
 

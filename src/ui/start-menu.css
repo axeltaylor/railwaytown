@@ -261,9 +261,11 @@
   background: #cbdde0;
 }
 
-/* Two lightweight layers of snow, clipped to the demo so controls stay clear. */
+/* Two lightweight layers of snow, clipped to the scene so controls stay clear. */
 .start-menu.christmas .start-menu-demo::before,
-.start-menu.christmas .start-menu-demo::after {
+.start-menu.christmas .start-menu-demo::after,
+#playroom.christmas::before,
+#playroom.christmas::after {
   content: '';
   position: absolute;
   z-index: 1;
@@ -278,7 +280,8 @@
   animation: christmas-snow 13s linear infinite;
 }
 
-.start-menu.christmas .start-menu-demo::after {
+.start-menu.christmas .start-menu-demo::after,
+#playroom.christmas::after {
   background-image:
     radial-gradient(circle at 71px 33px, #fff 0 3px, transparent 4px),
     radial-gradient(circle at 151px 125px, #fff 0 1px, transparent 2px);
@@ -299,7 +302,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .start-menu.christmas .start-menu-demo::before,
-  .start-menu.christmas .start-menu-demo::after {
+  .start-menu.christmas .start-menu-demo::after,
+  #playroom.christmas::before,
+  #playroom.christmas::after {
     animation: none;
   }
 }

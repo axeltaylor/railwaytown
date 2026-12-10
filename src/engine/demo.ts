@@ -6,7 +6,7 @@ export function startDemo(host: HTMLElement, christmas = false) {
   const town = demoLayout(christmas);
   const routes = routesOf(town);
   const route = routes[0];
-  const view = createView(host, { demo: true, winterDemo: christmas });
+  const view = createView(host, { demo: true, snowy: christmas });
   view.rebuild(town, routes);
   let travel = route.length * 0.76;
   view.train(route, travel);

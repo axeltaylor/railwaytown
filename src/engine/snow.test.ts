@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Raycaster, Vector3 } from 'three';
 import { transformPose } from '../track/path';
-import { poseOnRoute, routesOf } from '../world/layout';
+import { measureRoute, poseOnRoute, routesOf } from '../world/layout';
 import { demoLayout } from '../world/demo';
 import { buildDemoSnow } from './snow';
 
@@ -38,4 +38,28 @@ describe('homepage snowdrifts', () => {
       snow.dispose();
     },
   );
+  it('leaves special track clear while snow follows ordinary tracks in editable towns', () => {
+    const route = measureRoute(
+      [
+        { kind: 'straight', variant: 'christmas' },
+        { kind: 'straight', variant: 'christmas', feature: 'crossing' },
+        { kind: 'ramp-up', variant: 'christmas' },
+        { kind: 'viaduct', variant: 'christmas' },
+        { kind: 'ramp-down', variant: 'christmas' },
+        { kind: 'straight', variant: 'christmas' },
+      ],
+      { x: -190, z: 0, heading: 0 },
+    );
+    const snow = buildDemoSnow([route], []);
+    snow.group.updateMatrixWorld(true);
+    const heights = route.spans.map((span) => {
+      const point = poseOnRoute(route, (span.offset + span.end) / 2);
+      const ray = new Raycaster(new Vector3(point.x, 150, point.z), new Vector3(0, -1, 0));
+      return ray.intersectObject(snow.group, true)[0]?.point.y ?? -Infinity;
+    });
+    expect(heights[0]).toBeGreaterThan(10);
+    expect(heights[5]).toBeGreaterThan(10);
+    for (const result of heights.slice(1, 5)) expect(result).toBeLessThan(1);
+    snow.dispose();
+  });
 });

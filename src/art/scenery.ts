@@ -363,7 +363,7 @@ function snowSurface() {
 
 export function buildFloor(palette: Palette, snowy = false) {
   const group = new THREE.Group();
-  group.name = snowy ? 'Snow-covered demo floor' : 'Sunlit maple playroom floor';
+  group.name = snowy ? 'Snow-covered playroom floor' : 'Sunlit maple playroom floor';
   const material = snowy ? snowSurface() : palette.floor;
   const floor = mesh(new THREE.PlaneGeometry(6000, 6000), material);
   floor.castShadow = false;

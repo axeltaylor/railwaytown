@@ -168,7 +168,7 @@ export function createCameraMotion(
     animate({ target: controls.target.clone().add(floorPan(x, y, zoom)), zoom }, 0.45);
   }
 
-  function showTown(objects: Object3D[]) {
+  function showTown(objects: Object3D[], immediately = false) {
     const box = new Box3();
     for (const object of objects) if (object.visible) box.expandByObject(object);
     if (box.isEmpty()) return;
@@ -197,7 +197,9 @@ export function createCameraMotion(
     );
     const radius = Math.max(pose().radius, box.getSize(new Vector3()).length() + 50);
     camera.far = Math.max(camera.far, 2 * radius + 100);
-    animate({ target: controls.target.clone().add(delta), zoom, radius }, 0.62);
+    const changes = { target: controls.target.clone().add(delta), zoom, radius };
+    if (immediately) apply({ ...pose(), ...changes });
+    else animate(changes, 0.62);
   }
 
   function setAbove(above: boolean, focus?: FloorPoint) {

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { advance } from '../track';
-import { isLayout, measureRoute, poseOnRoute, sceneryPose, starterLayout } from './layout';
-import { canExtend, placementStart } from './placement';
+import {
+  isLayout,
+  measureRoute,
+  poseOnRoute,
+  routesOf,
+  sceneryPose,
+  starterLayout,
+} from './layout';
+import { canExtend, canPlaceScenery, placementStart } from './placement';
 import { openPlayroom } from './history';
 
 describe('the playroom route', () => {
@@ -56,6 +63,42 @@ describe('the playroom route', () => {
 });
 
 describe('saved playrooms', () => {
+  it('chooses Christmas only for new towns and keeps the saved theme through edits and copies', () => {
+    const records = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => records.get(key) ?? null,
+      setItem: (key: string, value: string) => records.set(key, value),
+    };
+    const classic = openPlayroom(storage, 'new', 1, false);
+    expect(classic.save()).toBe(true);
+    expect(openPlayroom(storage, 'saved', 1, true).layout).toEqual(starterLayout());
+    const festive = openPlayroom(storage, 'new', 2, true);
+    const original = festive.layout;
+    expect(original.theme).toBe('christmas');
+    expect(original.engine).toBe('santa-sleigh');
+    expect(isLayout(original)).toBe(true);
+    expect(original.segments.every((piece) => piece.variant === 'christmas')).toBe(true);
+    expect(routesOf(original)[0].closed).toBe(false);
+    for (const [index, prop] of original.scenery.entries()) {
+      expect(
+        canPlaceScenery(
+          routesOf(original),
+          original.scenery.filter((_, i) => i !== index),
+          prop,
+        ),
+      ).toBe(true);
+    }
+    expect(festive.save()).toBe(true);
+    expect(festive.edit({ ...original, scenery: [] })).toBe(true);
+    const reopened = openPlayroom(storage, 'saved', 2, false);
+    expect(reopened.layout.theme).toBe('christmas');
+    expect(reopened.undo()).toBe(true);
+    expect(reopened.layout).toEqual(original);
+    expect(reopened.saveAs(3, null)).toBe(true);
+    expect(openPlayroom(storage, 'saved', 3, false).layout).toEqual(original);
+    expect(isLayout({ ...original, theme: 'unknown' })).toBe(false);
+  });
+
   it('round-trips an edit and its undo history across reloads', () => {
     const records = new Map<string, string>();
     const storage = {

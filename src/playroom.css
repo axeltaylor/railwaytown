@@ -38,3 +38,8 @@ body {
   outline: 3px solid #477f64;
   outline-offset: -3px;
 }
+
+/* Snow sits above the scenery but never over the playroom controls. */
+#playroom.christmas .toy-ui {
+  z-index: 2;
+}

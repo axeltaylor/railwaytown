@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './classic-fixture';
 import { starterLayout } from '../src/world/layout';
 import { enterTown, reloadTown } from './start-town';
 

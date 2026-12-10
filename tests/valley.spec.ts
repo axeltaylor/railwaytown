@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './classic-fixture';
 import { enterTown, reloadTown } from './start-town';
 
 test('builds a mountain valley, swaps a straight, and reloads and prints the mountains', async ({

@@ -209,7 +209,7 @@ function choose(slot: TownSlot, expected: string | null, confirmed = false) {
   }
   picker.close();
   play(
-    openPlayroom(storage, action === 'load' ? 'saved' : 'new', slot),
+    openPlayroom(storage, action === 'load' ? 'saved' : 'new', slot, isChristmasSeason()),
     action === 'new',
     overwrite,
   );

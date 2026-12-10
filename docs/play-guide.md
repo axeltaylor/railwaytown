@@ -2,7 +2,7 @@
 
 The start menu shows a live demo town. Choose **New town** and a slot to start building, or **Load town** to reopen a saved railway. Each of the three slots keeps its own layout and undo history. Older saves appear in Slot 1.
 
-From December 1 through January 6 (inclusive), the start menu automatically displays a festive logo, falling snow, and a Christmas demo town with deep snowdrifts on the ground and around the tracks. The extra snow is a visual effect for the homepage only. The normal menu returns on January 7. Christmas scenery and track styles remain available in the playroom all year; the homepage season does not change or remove any pieces in your saved towns. Snow stays still if reduced motion is enabled.
+From December 1 through January 6 (inclusive), the start menu automatically displays a festive logo, falling snow, and a Christmas demo town with deep snowdrifts on the ground and around the tracks. New towns started during those dates use Christmas tracks and scenery, Santa’s sleigh, a snowy floor, falling snow and Christmas as the default build style. They keep this theme in their save slot even after the normal menu returns on January 7. Towns already saved without a holiday theme are unchanged. Christmas scenery and track styles remain available in the playroom all year; extra snow is a visual effect, not part of printable pieces. Snow stays still if reduced motion is enabled.
 
 Use the language button below the main menu actions to switch between English, Spanish (Spain), and Catalan. The game starts in your browser’s preferred supported language and remembers the language you choose.
 

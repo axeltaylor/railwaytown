@@ -55,6 +55,7 @@ export interface Layout {
   tracks?: TrackChain[];
   freight?: Freight;
   engine?: EngineKind;
+  theme?: 'christmas';
 }
 export type Selection =
   | { type: 'track'; route: number; index: number }
@@ -72,8 +73,8 @@ export function sameSelection(a: Selection, b: Selection | null) {
 
 export const origin: Pose = { x: 180, z: 0, heading: -Math.PI / 2 };
 
-export function starterLayout(): Layout {
-  return {
+export function starterLayout(christmas = false): Layout {
+  const town: Layout = {
     version: 1,
     segments: [
       { kind: 'left', variant: 'classic' },
@@ -88,6 +89,20 @@ export function starterLayout(): Layout {
       { kind: 'tree', x: 76, z: -8 },
     ],
   };
+  if (christmas) {
+    town.theme = 'christmas';
+    town.engine = 'santa-sleigh';
+    town.segments = town.segments.map((piece) => ({ ...piece, variant: 'christmas' }));
+    town.scenery = [
+      { kind: 'christmas-tree', x: 0, z: -24 },
+      { kind: 'christmas-presents', x: 16, z: 41 },
+      { kind: 'gingerbread-cottage', x: -93, z: 9 },
+      { kind: 'christmas-station', x: 76, z: -163 },
+      { kind: 'snowman', x: 91, z: 45, heading: -Math.PI / 8 },
+      { kind: 'christmas-presents', x: -49, z: 53, heading: Math.PI / 8 },
+    ];
+  }
+  return town;
 }
 
 function isPose(value: unknown): value is Pose {
@@ -134,6 +149,7 @@ export function isLayout(value: unknown): value is Layout {
         Number.isFinite(s.z) &&
         (s.heading === undefined || Number.isFinite(s.heading)),
     ) &&
+    (data.theme === undefined || data.theme === 'christmas') &&
     (data.engine === undefined || data.engine === 'engine' || data.engine === 'santa-sleigh') &&
     (data.freight === undefined ||
       (!!data.freight &&
