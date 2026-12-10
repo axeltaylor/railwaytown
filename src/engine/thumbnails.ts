@@ -31,7 +31,7 @@ export function trackThumbnailAngle(kind: TrackKind) {
 }
 
 export function trayRecipes() {
-  const items: Record<string, Recipe> = { engine: 'engine' };
+  const items: Record<string, Recipe> = { engine: 'engine', 'santa-sleigh': 'santa-sleigh' };
   for (const kind of [...SCENERY_KINDS, ...TRACK_FEATURES]) items[kind] = kind;
   for (const kind of TRACK_KINDS) {
     items[kind] = { kind, variant: 'classic' };

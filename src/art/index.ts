@@ -18,3 +18,4 @@ export {
   buildGingerbreadCottage,
 } from './christmas';
 export { buildTunnel, buildCrossing } from './railway';
+export { buildSantaSleigh } from './santa';

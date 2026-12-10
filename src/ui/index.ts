@@ -41,10 +41,19 @@ export interface UIState {
   following?: boolean;
   wagon?: boolean;
   loaded?: boolean;
+  santaSleigh?: boolean;
   crossing?: 'ready' | 'waiting' | 'moving';
   selected?: {
     type: 'track' | 'scenery' | 'train' | 'bus';
-    piece: TrackKind | TrackFeature | SceneryKind | 'bus' | 'engine' | 'coach' | 'wagon';
+    piece:
+      | TrackKind
+      | TrackFeature
+      | SceneryKind
+      | 'bus'
+      | 'engine'
+      | 'santa-sleigh'
+      | 'coach'
+      | 'wagon';
     id: string;
     variant?: Variant;
     removeBlocked?: 'removeEndOnly' | 'keepTrack' | 'keepTrain' | 'removeBusWithCrossing';
@@ -87,6 +96,7 @@ export interface UICallbacks {
   removeFeature(): void;
   letBusCross(): void;
   toggleWagon(): void;
+  toggleSantaSleigh(): void;
   toggleMilk(): void;
   confirmPlacement(): void;
   rotate(): void;
@@ -759,6 +769,14 @@ export function createUI(
       } else if (tray === 'train') {
         panel.setAttribute('aria-label', t('trainControls'));
         trainActions(panel);
+        callbacks.loadImages(['engine', 'santa-sleigh']);
+        const swapEngine = action(
+          t('useSantaSleigh'),
+          'toy-sleigh toy-secondary',
+          callbacks.toggleSantaSleigh,
+        );
+        swapEngine.prepend(image('santa-sleigh'));
+        panel.append(swapEngine);
         panel.append(
           action(t('useWagon'), 'toy-wagon toy-secondary', callbacks.toggleWagon),
           action(t('loadMilk'), 'toy-milk', callbacks.toggleMilk, milkIcon),
@@ -801,7 +819,16 @@ export function createUI(
       const img = play.querySelector('img')!;
       if (img.getAttribute('src') !== icon) img.src = icon;
     }
+    const sleigh = panel.querySelector<HTMLButtonElement>('.toy-sleigh');
+    if (sleigh) {
+      const label = t(state.santaSleigh ? 'useLocomotive' : 'useSantaSleigh');
+      setActionLabel(sleigh, label);
+      const img = sleigh.querySelector('img')!;
+      const key = state.santaSleigh ? 'engine' : 'santa-sleigh';
+      if (images[key] && img.getAttribute('src') !== images[key]) img.src = images[key];
+    }
     const wagon = panel.querySelector<HTMLButtonElement>('.toy-wagon');
+    if (wagon) wagon.hidden = !!state.santaSleigh;
     if (wagon) {
       const label = state.wagon ? t('useCoach') : t('useWagon');
       setActionLabel(wagon, label);
@@ -809,7 +836,7 @@ export function createUI(
     const milk = root.querySelector<HTMLButtonElement>('.toy-milk');
     if (milk) {
       const label = state.loaded ? t('unloadMilk') : t('loadMilk');
-      milk.hidden = !state.wagon;
+      milk.hidden = !state.wagon || !!state.santaSleigh;
       setActionLabel(milk, label);
     }
     const bus = root.querySelector<HTMLButtonElement>('.toy-bus');

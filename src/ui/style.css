@@ -744,3 +744,7 @@
     height: 25px;
   }
 }
+
+.toy-panel .toy-action[hidden] {
+  display: none;
+}

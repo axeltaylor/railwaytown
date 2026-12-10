@@ -188,7 +188,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         selected: {
           type: 'train',
           id: next.type,
-          piece: next.type,
+          piece: next.type === 'engine' ? (history.layout.engine ?? 'engine') : next.type,
           cargo: next.type === 'wagon',
           removeBlocked: 'keepTrain',
         },
@@ -219,6 +219,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         const crossing = previousCrossings.get(crossingKey(span)) ?? { side: 1, waiting: false };
         if (
           crossing.elapsed !== undefined &&
+          history.layout.engine !== 'santa-sleigh' &&
           line === route &&
           !crossingClear(route, travel, (span.offset + span.end) / 2)
         ) {
@@ -235,7 +236,13 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       canCloseLoop: routes.some((line) => !line.closed),
       wagon: history.layout.freight?.car === 'wagon',
       loaded: history.layout.freight?.milk === 'wagon',
+      santaSleigh: history.layout.engine === 'santa-sleigh',
     });
+    if (
+      history.layout.engine === 'santa-sleigh' &&
+      (selection?.type === 'coach' || selection?.type === 'wagon')
+    )
+      selection = null;
     select(selection);
   }
 
@@ -323,6 +330,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   }
 
   function toggleMilk() {
+    if (history.layout.engine === 'santa-sleigh') return;
     const freight = history.layout.freight;
     if (freight?.car !== 'wagon') return;
     commit({
@@ -343,7 +351,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   }
 
   function busBlocksTrain(next: number) {
-    if (!crossings.size) return false;
+    if (history.layout.engine === 'santa-sleigh' || !crossings.size) return false;
     const route = routes[0];
     return route.spans.some(
       (span) =>
@@ -358,6 +366,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       if (
         crossing.waiting &&
         (!routes[0].spans.includes(span) ||
+          history.layout.engine === 'santa-sleigh' ||
           canStartBus(routes[0], travel, (span.offset + span.end) / 2, playing))
       ) {
         crossing.waiting = false;
@@ -394,6 +403,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       return span.feature === 'tunnel' ? 'tunnel' : span;
     }
     if (selection.type === 'scenery') return history.layout.scenery[selection.index].kind;
+    if (selection.type === 'engine') return history.layout.engine ?? 'engine';
     if (selection.type === 'wagon' && history.layout.freight?.milk === 'wagon')
       return 'loaded-wagon';
     return selection.type;
@@ -637,7 +647,14 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         commit(replaceRoute(history.layout, route, { start: routes[route].start, segments }));
       },
       letBusCross,
+      toggleSantaSleigh() {
+        const layout = { ...history.layout };
+        if (layout.engine === 'santa-sleigh') delete layout.engine;
+        else layout.engine = 'santa-sleigh';
+        commit(layout);
+      },
       toggleWagon() {
+        if (history.layout.engine === 'santa-sleigh') return;
         const previous = history.layout.freight;
         const car = previous?.car === 'wagon' ? 'coach' : 'wagon';
         commit({ ...history.layout, freight: { car, milk: previous?.milk ?? 'farm' } });
@@ -849,7 +866,16 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
           ),
           ...history.layout.scenery.map((_, index) => ({ type: 'scenery' as const, index })),
           { type: 'engine' },
-          { type: history.layout.freight?.car === 'wagon' ? 'wagon' : 'coach' },
+          ...(history.layout.engine === 'santa-sleigh'
+            ? []
+            : [
+                {
+                  type:
+                    history.layout.freight?.car === 'wagon'
+                      ? ('wagon' as const)
+                      : ('coach' as const),
+                },
+              ]),
         ];
         const index = items.findIndex((s) => sameSelection(s, selection));
         select(items[(index + (e.key === ']' ? 1 : -1) + items.length) % items.length]);

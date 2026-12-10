@@ -8,6 +8,7 @@ import {
   buildChristmasTree,
   buildCrossing,
   buildEngine,
+  buildSantaSleigh,
   buildGingerbreadCottage,
   buildLoadedWagon,
   buildMilk,
@@ -25,6 +26,7 @@ import { buildTrack, type Segment } from '../track';
 
 const toys = {
   engine: buildEngine,
+  'santa-sleigh': buildSantaSleigh,
   coach: buildCoach,
   tree: buildTree,
   station: buildStation,

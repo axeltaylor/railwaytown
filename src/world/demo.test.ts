@@ -7,6 +7,8 @@ describe('homepage Christmas village', () => {
   it('is a valid closed railway with exactly one giant tree and clear scenery footprints', () => {
     const town = demoLayout(true);
     expect(isLayout(town)).toBe(true);
+    expect(town.engine).toBe('santa-sleigh');
+    expect(demoLayout(false).engine).toBeUndefined();
     const routes = routesOf(town);
     expect(routes[0].closed).toBe(true);
     expect(town.segments.every((piece) => piece.variant === 'christmas')).toBe(true);

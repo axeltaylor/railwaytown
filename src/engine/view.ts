@@ -44,6 +44,7 @@ import { createCameraMotion } from './camera';
 import { renderThumbnails, trayRecipes } from './thumbnails';
 import { capFan, createSnapFeedback } from './connectors';
 import { buildDemoSnow } from './snow';
+import { animateSantaFlight, optimizeSantaFlight } from './santa-flight';
 
 function place(object: Object3D, pose: Pose, height = 0) {
   object.position.set(pose.x, height, pose.z);
@@ -165,7 +166,12 @@ export function createView(
   const world = new Group();
   let demoSnow: ReturnType<typeof buildDemoSnow> | undefined;
   const loopGhost = new Group();
-  const engine = catalog.instance('engine');
+  const engine = new Group();
+  let engineKind = 'engine';
+  let disposeSantaFlight: (() => void) | undefined;
+  const flightObstacles: Box3[] = [];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  engine.add(catalog.instance('engine'));
   const coach = catalog.instance('coach');
   const wagon = catalog.instance('wagon');
   const load = catalog.instance('milk');
@@ -528,8 +534,19 @@ export function createView(
     updateCamera: cameraMotion.updateCamera,
     rebuild(layout: Layout, routes: Route[]) {
       world.clear();
+      flightObstacles.length = 0;
       trackParts.clear();
       crossingParts.clear();
+      const newEngine = layout.engine ?? 'engine';
+      if (newEngine !== engineKind) {
+        engineKind = newEngine;
+        disposeSantaFlight?.();
+        disposeSantaFlight = undefined;
+        engine.clear();
+        const instance = catalog.instance(newEngine);
+        if (newEngine === 'santa-sleigh') disposeSantaFlight = optimizeSantaFlight(instance);
+        engine.add(instance);
+      }
       useWagon = layout.freight?.car === 'wagon';
       load.visible = layout.freight?.milk === 'wagon';
       const pickup = layout.scenery.find(({ kind }) =>
@@ -537,7 +554,8 @@ export function createView(
           ? kind === 'station' || kind === 'christmas-station'
           : kind === 'pasture',
       );
-      townMilk.visible = !!pickup && layout.freight?.milk !== 'wagon';
+      townMilk.visible =
+        newEngine !== 'santa-sleigh' && !!pickup && layout.freight?.milk !== 'wagon';
       if (pickup) {
         const station = pickup.kind === 'station' || pickup.kind === 'christmas-station';
         place(
@@ -601,6 +619,13 @@ export function createView(
         }
       });
       const sceneryBounds: Box3[] = [];
+      if (newEngine === 'santa-sleigh') {
+        for (const [span, part] of trackParts) {
+          const bounds = new Box3().setFromObject(part);
+          if (span.feature === 'crossing') bounds.max.y = Math.max(bounds.max.y, 44);
+          if (bounds.max.y > 24) flightObstacles.push(bounds);
+        }
+      }
       layout.scenery.forEach((prop, index) => {
         const part = catalog.instance(prop.kind);
         place(part, sceneryPose(prop));
@@ -711,11 +736,23 @@ export function createView(
     restoreSelectionView: cameraMotion.restoreMenuView,
     train(route: Route | undefined, distance: number) {
       engine.visible = route !== undefined;
-      coach.visible = engine.visible && !useWagon;
-      wagon.visible = engine.visible && useWagon;
+      const santa = engineKind === 'santa-sleigh';
+      coach.visible = engine.visible && !santa && !useWagon;
+      wagon.visible = engine.visible && !santa && useWagon;
       if (route) {
-        placeCar(engine, route, distance, 16.75);
-        placeCar(useWagon ? wagon : coach, route, distance - TRAILING_CAR_OFFSET, 13.7);
+        if (santa) {
+          animateSantaFlight(
+            engine,
+            engine.children[0] as Group,
+            route,
+            distance,
+            flightObstacles,
+            reducedMotion.matches,
+          );
+        } else {
+          placeCar(engine, route, distance, 16.75);
+          placeCar(useWagon ? wagon : coach, route, distance - TRAILING_CAR_OFFSET, 13.7);
+        }
         const ahead = poseOnRoute(route, distance + 48);
         cameraMotion.follow({
           x: engine.position.x * 0.65 + ahead.x * 0.35,
@@ -793,6 +830,7 @@ export function createView(
       previewFinishes.forEach((material) => material.dispose());
       tinted.forEach((material) => material.dispose());
       demoSnow?.dispose();
+      disposeSantaFlight?.();
       floor.group.traverse((node) => {
         if (!(node instanceof Mesh)) return;
         node.geometry.dispose();

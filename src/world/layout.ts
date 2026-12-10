@@ -25,6 +25,7 @@ export const SCENERY_KINDS = [
   'christmas-station',
 ] as const;
 export type SceneryKind = (typeof SCENERY_KINDS)[number];
+export type EngineKind = 'engine' | 'santa-sleigh';
 export type Milk = 'farm' | 'wagon' | 'station';
 export type Freight = { car: 'coach' | 'wagon'; milk: Milk };
 export interface Prop {
@@ -53,6 +54,7 @@ export interface Layout {
   scenery: Prop[];
   tracks?: TrackChain[];
   freight?: Freight;
+  engine?: EngineKind;
 }
 export type Selection =
   | { type: 'track'; route: number; index: number }
@@ -132,6 +134,7 @@ export function isLayout(value: unknown): value is Layout {
         Number.isFinite(s.z) &&
         (s.heading === undefined || Number.isFinite(s.heading)),
     ) &&
+    (data.engine === undefined || data.engine === 'engine' || data.engine === 'santa-sleigh') &&
     (data.freight === undefined ||
       (!!data.freight &&
         ['coach', 'wagon'].includes(data.freight.car) &&

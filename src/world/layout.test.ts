@@ -114,6 +114,7 @@ describe('saved playrooms', () => {
         { kind: 'christmas-station' as const, x: 90, z: -170 },
       ],
       freight: { car: 'wagon', milk: 'wagon' } as const,
+      engine: 'santa-sleigh' as const,
     };
     let data = JSON.stringify({ current: original, past: [] });
     const storage = {

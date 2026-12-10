@@ -304,6 +304,48 @@ test('snaps a tunnel and road crossing onto straights and runs the bus without e
   expect(await saved(page)).toEqual(crossing);
 });
 
+test('drives, saves, switches and prints Santa’s sleigh outside Christmas', async ({
+  page,
+}, testInfo) => {
+  await page.clock.setFixedTime(new Date('2027-07-15T12:00:00Z'));
+  await openTown(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Train').click();
+  await button('Use freight wagon').click();
+  await expect(button('Use coach')).toBeVisible();
+  const swap = button("Use Santa's sleigh");
+  await expect(swap).toBeInViewport({ ratio: 1 });
+  await expect(swap.locator('img')).toHaveJSProperty('complete', true);
+  await swap.click();
+  await expect(button('Use locomotive')).toBeVisible();
+  await expect(button('Use coach')).toBeHidden();
+  await expect(button('Load milk')).toBeHidden();
+  const santa = await saved(page);
+  expect(santa.current.engine).toBe('santa-sleigh');
+  expect(santa.current.freight.car).toBe('wagon');
+  await page.screenshot({ path: testInfo.outputPath('santa-train-controls.png') });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await button('Play train').click();
+  const canvas = page.locator('#railway-canvas');
+  const first = await canvas.screenshot();
+  await page.waitForTimeout(500);
+  expect((await canvas.screenshot()).equals(first)).toBe(false);
+  await button('Pause train').click();
+  expect(await saved(page)).toEqual(santa);
+  await reloadTown(page);
+  await selectFromStart(page, 5);
+  await expect(page.getByText("Santa's sleigh", { exact: true })).toBeVisible();
+  await downloadToy(page, 'santa-sleigh');
+  await page.keyboard.press('Escape');
+  await button('Train').click();
+  await button('Use locomotive').click();
+  expect((await saved(page)).current.engine).toBeUndefined();
+  await expect(button('Use coach')).toBeVisible();
+  await expect(button('Load milk')).toBeVisible();
+  await button('Undo last action').click();
+  expect((await saved(page)).current.engine).toBe('santa-sleigh');
+});
+
 test('uses the freight wagon to carry milk and saves cargo separately from driving', async ({
   page,
   isMobile,

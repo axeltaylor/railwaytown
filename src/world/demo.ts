@@ -5,6 +5,7 @@ export function demoLayout(christmas = false) {
   const town = starterLayout();
   town.segments.push({ kind: 'left', variant: 'meadow' });
   if (christmas) {
+    town.engine = 'santa-sleigh';
     town.segments = town.segments.map((piece) => ({ ...piece, variant: 'christmas' }));
     town.scenery = [
       { kind: 'christmas-tree', x: 0, z: -24 },

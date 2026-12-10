@@ -91,6 +91,8 @@ export function createPalette() {
       clearcoat: 0.17,
       clearcoatRoughness: 0.48,
     });
+  const toyLacquer = (color: number) =>
+    new THREE.MeshStandardMaterial({ color, map: pigment, roughness: 0.61 });
   return {
     wood: stained(0xf0c499),
     lightWood: stained(0xf9d29d, 0.43),
@@ -109,6 +111,10 @@ export function createPalette() {
     christmasGreen: painted(0x246b47, 0.56),
     gingerbread: painted(0xb87842, 0.68),
     gold: painted(0xedb34b),
+    sleighRed: toyLacquer(0xb92e35),
+    sleighHoney: toyLacquer(0xde9a4c),
+    sleighCream: toyLacquer(0xffebcc),
+    sleighCocoa: toyLacquer(0x6f452e),
     blue: painted(0x66aabb, 0.53),
     teal: painted(0x418c87, 0.5),
     grass: painted(0x91a45b, 0.6),

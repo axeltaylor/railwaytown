@@ -9,6 +9,7 @@ import {
   buildChristmasPresents,
   buildCrossing,
   buildEngine,
+  buildSantaSleigh,
   buildGingerbreadCottage,
   buildLoadedWagon,
   buildMilk,
@@ -117,6 +118,41 @@ describe('STL export', () => {
     expect(volume).toBeCloseTo(450);
     expect(model.position.y).toBe(-4);
     expect(extension.matrix.elements[12]).toBe(0);
+  });
+
+  it('prints a proper runner sleigh and both separate reindeer joined by reins', async () => {
+    const colors = new Map<string, MeshStandardMaterial>();
+    const materials = new Proxy(
+      {},
+      {
+        get: (_target, key: string) => {
+          if (!colors.has(key)) colors.set(key, new MeshStandardMaterial());
+          return colors.get(key);
+        },
+      },
+    ) as Palette;
+    const sleigh = buildSantaSleigh(materials);
+    for (const name of ['sleigh', 'deer--1', 'deer-1', 'reins--1', 'reins-1']) {
+      expect(sleigh.getObjectByName(name)).toBeDefined();
+    }
+    const used = new Set();
+    sleigh.traverse((node) => {
+      if (node instanceof Mesh) {
+        used.add(node.material);
+        expect(node.geometry.hasAttribute('color')).toBe(false);
+      }
+    });
+    expect(used.size).toBe(4);
+    const bounds = new Box3().setFromObject(sleigh, true);
+    expect(bounds.min.y).toBeCloseTo(0, 1);
+    expect(bounds.max.x - bounds.min.x).toBeGreaterThan(100);
+    expect(bounds.max.z - bounds.min.z).toBeLessThan(45);
+    expect(bounds.max.y).toBeLessThan(56);
+    expect((await inspect(await makeSTL(sleigh))).size.toArray()).toEqual([
+      expect.closeTo(bounds.max.x - bounds.min.x, 3),
+      expect.closeTo(bounds.max.z - bounds.min.z, 3),
+      expect.closeTo(bounds.max.y - bounds.min.y, 3),
+    ]);
   });
 
   it('keeps the cottage inside its placement footprint with four solid color regions', async () => {
