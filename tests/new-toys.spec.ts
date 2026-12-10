@@ -114,12 +114,12 @@ test('places, turns, reloads and prints the village cottage', async ({
   const cottage = button('Village cottage');
   await expect(cottage).toBeInViewport({ ratio: 1 });
   const choices = page.locator('.is-scenery-picker .toy-choice');
-  await expect(choices).toHaveCount(6);
+  await expect(choices).toHaveCount(11);
   const rows = await choices.evaluateAll(
     (buttons) =>
       new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size,
   );
-  expect(rows).toBe(isMobile ? 2 : 1);
+  expect(rows).toBe(isMobile ? 4 : 2);
   await expect(cottage.locator('img')).toHaveJSProperty('complete', true);
   expect(
     await cottage.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth),
@@ -152,6 +152,88 @@ test('places, turns, reloads and prints the village cottage', async ({
   await page.keyboard.press('Escape');
   await button('Undo last action').click();
   expect(await saved(page)).toEqual(placed);
+});
+
+test('places, saves and prints all Christmas toys and styles outside the festivities', async ({
+  page,
+  isMobile,
+}, testInfo) => {
+  test.slow();
+  await page.clock.setFixedTime(new Date('2027-07-15T12:00:00Z'));
+  await openTown(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const toys = [
+    { name: 'Christmas tree', recipe: 'christmas-tree', x: 0.22, y: 0.32 },
+    { name: 'Christmas presents', recipe: 'christmas-presents', x: 0.5, y: 0.65 },
+    { name: 'Snowman', recipe: 'snowman', x: 0.78, y: 0.3 },
+    { name: 'Gingerbread cottage', recipe: 'gingerbread-cottage', x: 0.78, y: 0.67 },
+    { name: 'Christmas station', recipe: 'christmas-station', x: 0.5, y: 0.25 },
+  ];
+  await button('From above').click();
+  const { width, height } = page.viewportSize()!;
+  for (const [i, toy] of toys.entries()) {
+    await button('Scenery').click();
+    const choice = button(toy.name);
+    await expect(choice).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(() => choice.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    if (i === 0) await page.screenshot({ path: testInfo.outputPath('christmas-toy-tray.png') });
+    await choice.click();
+    const place = button('Place ' + toy.name.toLowerCase());
+    const candidates = [
+      [toy.x, toy.y],
+      [0.2, 0.26],
+      [0.5, 0.26],
+      [0.8, 0.26],
+      [0.2, 0.4],
+      [0.5, 0.4],
+      [0.8, 0.4],
+      [0.2, 0.62],
+      [0.5, 0.62],
+      [0.8, 0.62],
+      [0.2, 0.72],
+      [0.5, 0.72],
+      [0.8, 0.72],
+    ];
+    for (const [x, y] of candidates) {
+      if (isMobile) await page.touchscreen.tap(width * x, height * y);
+      else await page.mouse.move(width * x, height * y);
+      await page.waitForTimeout(120);
+      if (await place.isEnabled()) break;
+    }
+    await expect(place).toBeEnabled();
+    await place.click();
+  }
+
+  await button('Track pieces').click();
+  await page.getByRole('button', { name: /^Build style/ }).click();
+  await button('Christmas').click();
+  await expect(button('Build style · Christmas')).toBeVisible();
+  await selectFromStart(page, 1);
+  await page.getByRole('button', { name: /^Style · / }).click();
+  const styles = page.getByRole('group', { name: 'Choose a style' });
+  for (const style of await styles.getByRole('button').all())
+    await expect(style).toBeInViewport({ ratio: 1 });
+  await button('Christmas').click();
+  await page.keyboard.press('Escape');
+  const placed = await saved(page);
+  expect(placed.current.scenery.slice(1).map(({ kind }: { kind: string }) => kind)).toEqual(
+    toys.map((toy) => toy.recipe),
+  );
+  expect(placed.current.segments[0].variant).toBe('christmas');
+  await reloadTown(page);
+  expect(await saved(page)).toEqual(placed);
+  await selectFromStart(page, 1);
+  await downloadToy(page, 'christmas-straight');
+  for (const [i, toy] of toys.entries()) {
+    await selectFromStart(page, i + 5);
+    await expect(page.getByText(toy.name, { exact: true })).toBeVisible();
+    await downloadToy(page, toy.recipe);
+  }
+  await page.keyboard.press('Escape');
+  await button('Show my town').click();
+  await page.screenshot({ path: testInfo.outputPath('christmas-playroom.png') });
 });
 
 test('snaps a tunnel and road crossing onto straights and runs the bus without editing the layout', async ({

@@ -35,11 +35,31 @@
   padding-block: 24px;
 }
 
+.start-menu-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .start-menu-logo {
   display: block;
+  flex: 0 0 auto;
   width: clamp(60px, 6vw, 86px);
   height: auto;
   border-radius: 24%;
+}
+
+.start-menu-greeting {
+  padding: 8px 12px;
+  border: 1px solid #e4c4c3;
+  border-radius: 999px;
+  color: #912d32;
+  background: #f9ece7;
+  font:
+    900 0.95rem/1.2 Nunito,
+    system-ui,
+    sans-serif;
+  text-align: center;
 }
 
 .start-menu h1 {
@@ -195,6 +215,93 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.start-menu.christmas {
+  --paper: #f3f6f1;
+  --forest: #194c38;
+  --muted: #53695d;
+  --line: #bccabf;
+}
+
+.start-menu.christmas h1 span + span {
+  color: #ac3035;
+}
+
+/* Decorations are placed over the live text, so the heading stays readable
+   and its size, layout and accessible name stay the same in either season. */
+.start-menu.christmas h1 span {
+  position: relative;
+}
+
+.start-menu.christmas h1 span::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/start-menu/railway-snow.svg') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.start-menu.christmas h1 span + span::before {
+  background-image: url('/start-menu/town-snow.svg');
+}
+
+.start-menu.christmas h1 span + span::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 0.015em);
+  top: 0.025em;
+  width: 0.58em;
+  height: 0.84em;
+  background: url('/start-menu/title-christmas-tree.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+
+.start-menu.christmas .start-menu-demo {
+  background: #cbdde0;
+}
+
+/* Two lightweight layers of snow, clipped to the demo so controls stay clear. */
+.start-menu.christmas .start-menu-demo::before,
+.start-menu.christmas .start-menu-demo::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: -180px -36px 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 32px 29px, #fff 0 2px, transparent 3px),
+    radial-gradient(circle at 106px 91px, #fff 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 173px 153px, #fff 0 2.5px, transparent 3.5px);
+  background-size: 208px 180px;
+  opacity: 0.78;
+  animation: christmas-snow 13s linear infinite;
+}
+
+.start-menu.christmas .start-menu-demo::after {
+  background-image:
+    radial-gradient(circle at 71px 33px, #fff 0 3px, transparent 4px),
+    radial-gradient(circle at 151px 125px, #fff 0 1px, transparent 2px);
+  background-size: 191px 180px;
+  opacity: 0.64;
+  animation-duration: 19s;
+  animation-delay: -7s;
+}
+
+@keyframes christmas-snow {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(180px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-menu.christmas .start-menu-demo::before,
+  .start-menu.christmas .start-menu-demo::after {
+    animation: none;
+  }
 }
 
 .start-menu-confirm {

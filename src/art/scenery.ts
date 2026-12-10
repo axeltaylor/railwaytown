@@ -127,7 +127,7 @@ function stationFacade(palette: Palette) {
   return profiled(facade, 5.2, 0.75, palette.stationWood);
 }
 
-function stationRoof(palette: Palette) {
+function stationRoof(material: THREE.Material) {
   const roof = new THREE.Shape();
   roof.moveTo(-42.45, 39.7);
   roof.lineTo(-2.2, 64.9);
@@ -140,7 +140,7 @@ function stationRoof(palette: Palette) {
   roof.lineTo(-42.7, 37);
   roof.quadraticCurveTo(-43.2, 38.8, -42.45, 39.7);
   roof.closePath();
-  return profiled(roof, 43.8, 1.22, palette.roof);
+  return profiled(roof, 43.8, 1.22, material);
 }
 
 function addClock(group: THREE.Group, palette: Palette) {
@@ -231,8 +231,78 @@ export function buildStation(palette: Palette) {
     place(station, block(23.3, 5.5, 43.5, 2.2, palette.roof), x, 36.9, -0.75);
   }
 
-  place(station, stationRoof(palette), 0, 0, -0.75);
+  place(station, stationRoof(palette.roof), 0, 0, -0.75);
   addClock(station, palette);
+  return station;
+}
+
+/** Same familiar station, with four printable festive color regions. */
+export function buildChristmasStation(palette: Palette) {
+  const festive = {
+    ...palette,
+    wood: palette.snow,
+    lightWood: palette.gold,
+    stationWood: palette.christmasGreen,
+    stationInterior: palette.red,
+    windowInterior: palette.gold,
+    darkWood: palette.red,
+    roof: palette.red,
+  };
+  const original = buildStation(festive);
+  const station = new THREE.Group();
+  station.name = 'Christmas station';
+  const snow = new THREE.Group();
+  snow.name = 'Snow-covered platform and roof';
+  const green = new THREE.Group();
+  green.name = 'Evergreen walls and wreaths';
+  const red = new THREE.Group();
+  red.name = 'Red roof and festive trim';
+  const gold = new THREE.Group();
+  gold.name = 'Gold columns and clock';
+  station.add(snow, green, red, gold);
+  for (const child of [...original.children]) {
+    if (!(child instanceof THREE.Mesh)) continue;
+    const group =
+      child.material === palette.snow
+        ? snow
+        : child.material === palette.christmasGreen
+          ? green
+          : child.material === palette.red
+            ? red
+            : gold;
+    group.add(child);
+  }
+  // Thick snow caps follow the pitched roof and the two side canopies.
+  const cap = stationRoof(palette.snow);
+  cap.scale.set(0.997, 1, 0.98);
+  place(snow, cap, 0, 3.1, -0.75);
+  for (const x of [-46.7, 46.7]) {
+    place(snow, block(22.6, 3.8, 42.7, 1.25, palette.snow), x, 40.9, -0.75);
+  }
+  const wreath = mesh(new THREE.TorusGeometry(3.15, 1.15, 12, 32), palette.christmasGreen);
+  for (const x of [-24.3, 24.3]) {
+    for (const side of [-1, 1]) {
+      const z = side > 0 ? 17.45 : -19.73;
+      place(green, wreath.clone(), x, 33.6, z);
+      for (const offset of [-1.15, 1.15]) {
+        const bow = place(
+          red,
+          mesh(new THREE.SphereGeometry(1.55, 16, 12), palette.red),
+          x + offset,
+          30.65,
+          z + side * 0.6,
+        );
+        bow.scale.set(1.15, 0.9, 0.9);
+      }
+      place(
+        gold,
+        mesh(new THREE.SphereGeometry(0.95, 16, 12), palette.gold),
+        x,
+        30.65,
+        z + side * 1.15,
+      );
+    }
+  }
   return station;
 }
 
@@ -263,24 +333,55 @@ function makeWindowLight() {
   return map;
 }
 
-export function buildFloor(palette: Palette) {
+function snowSurface() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const pixels = ctx.createImageData(size, size);
+  let seed = 1946;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  // Fine, isotropic snow grains, rather than the long fibers of the maple floor.
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const v = Math.round(241 + random() * 14);
+    pixels.data[i] = v;
+    pixels.data[i + 1] = v;
+    pixels.data[i + 2] = Math.min(255, v + 2);
+    pixels.data[i + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(38, 38);
+  map.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ color: 0xeef6fb, map, roughness: 0.98 });
+}
+
+export function buildFloor(palette: Palette, snowy = false) {
   const group = new THREE.Group();
-  group.name = 'Sunlit maple playroom floor';
-  const floor = mesh(new THREE.PlaneGeometry(6000, 6000), palette.floor);
+  group.name = snowy ? 'Snow-covered demo floor' : 'Sunlit maple playroom floor';
+  const material = snowy ? snowSurface() : palette.floor;
+  const floor = mesh(new THREE.PlaneGeometry(6000, 6000), material);
   floor.castShadow = false;
   place(group, floor, 0, -0.08, 0).rotation.x = -Math.PI / 2;
 
-  const light = new THREE.Mesh(
-    new THREE.PlaneGeometry(650, 540),
-    new THREE.MeshBasicMaterial({
-      map: makeWindowLight(),
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      opacity: 0.2,
-      toneMapped: false,
-    }),
-  );
-  place(group, light, -90, -0.045, -24).rotation.x = -Math.PI / 2;
-  return { group, surface: floor };
+  if (!snowy) {
+    const light = new THREE.Mesh(
+      new THREE.PlaneGeometry(650, 540),
+      new THREE.MeshBasicMaterial({
+        map: makeWindowLight(),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.2,
+        toneMapped: false,
+      }),
+    );
+    place(group, light, -90, -0.045, -24).rotation.x = -Math.PI / 2;
+  }
+  return { group, surface: floor, map: material.map };
 }

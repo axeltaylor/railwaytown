@@ -1,19 +1,12 @@
-import { routesOf, starterLayout } from '../world/layout';
+import { routesOf } from '../world/layout';
+import { demoLayout } from '../world/demo';
 import { createView } from './view';
 
-export function startDemo(host: HTMLElement) {
-  const town = starterLayout();
-  town.segments.push({ kind: 'left', variant: 'meadow' });
-  town.scenery.push(
-    { kind: 'pond', x: -72, z: 15 },
-    { kind: 'water-tower', x: 118, z: -153 },
-    { kind: 'tree', x: -169, z: -111 },
-    { kind: 'tree', x: 157, z: 109 },
-    { kind: 'tree', x: 183, z: 90 },
-  );
+export function startDemo(host: HTMLElement, christmas = false) {
+  const town = demoLayout(christmas);
   const routes = routesOf(town);
   const route = routes[0];
-  const view = createView(host, { demo: true });
+  const view = createView(host, { demo: true, winterDemo: christmas });
   view.rebuild(town, routes);
   let travel = route.length * 0.76;
   view.train(route, travel);

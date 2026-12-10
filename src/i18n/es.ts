@@ -4,6 +4,7 @@ export const es = {
   pageTitle: 'Railway Town · Trenes de madera',
   description:
     'Construye un circuito de madera, pon en marcha el tren e imprime tus piezas favoritas en 3D.',
+  christmasGreeting: '¡Feliz Navidad!',
   language: 'Idioma',
   newTown: 'Nuevo pueblo',
   loadTown: 'Cargar pueblo',
@@ -141,6 +142,11 @@ export const es = {
   pasture: 'Prado de ovejas',
   'water-tower': 'Depósito de agua',
   cottage: 'Casita de pueblo',
+  'christmas-tree': 'Árbol de Navidad',
+  'christmas-presents': 'Regalos de Navidad',
+  snowman: 'Muñeco de nieve',
+  'gingerbread-cottage': 'Casa de jengibre',
+  'christmas-station': 'Estación navideña',
   viaduct: 'Viaducto de madera',
   'hill-bridge': 'Túnel bajo la colina',
   'hill-up-low': 'Rampa de subida inferior',
@@ -167,5 +173,6 @@ export const es = {
   meadow: 'Pradera',
   alpine: 'Alpino',
   winter: 'Invierno',
+  christmas: 'Navidad',
   track: 'Vía',
 } satisfies Record<MessageKey, string>;

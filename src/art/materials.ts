@@ -106,6 +106,8 @@ export function createPalette() {
     leafMiddle: painted(0x87904e, 0.59),
     leafTip: painted(0x929850, 0.58),
     petal: painted(0xf18465),
+    christmasGreen: painted(0x246b47, 0.56),
+    gingerbread: painted(0xb87842, 0.68),
     gold: painted(0xedb34b),
     blue: painted(0x66aabb, 0.53),
     teal: painted(0x418c87, 0.5),

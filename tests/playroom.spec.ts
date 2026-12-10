@@ -486,7 +486,7 @@ test('styles and exports a track, then removes the end to reopen the loop', asyn
   const alpine = styles.getByRole('button', { name: 'Alpine' });
   await expect(classic).toBeFocused();
   await expect(remove).toBeEnabled();
-  await expect(styles.getByRole('button')).toHaveCount(4);
+  await expect(styles.getByRole('button')).toHaveCount(5);
   await styles.evaluate(async (el) => {
     await Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished));
   });

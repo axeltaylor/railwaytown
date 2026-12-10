@@ -11,6 +11,7 @@ import {
   type MessageValues,
 } from './i18n';
 import { createLanguagePicker } from './ui/language-picker';
+import { isChristmasSeason, nextLocalMidnight } from './ui/season';
 import {
   openPlayroom,
   readTown,
@@ -22,6 +23,10 @@ import {
 const menu = document.querySelector<HTMLElement>('#start-menu')!;
 const host = document.querySelector<HTMLElement>('#playroom')!;
 const demo = menu.querySelector<HTMLElement>('.start-menu-demo')!;
+const logo = menu.querySelector<HTMLImageElement>('.start-menu-logo')!;
+const greeting = menu.querySelector<HTMLElement>('.start-menu-greeting')!;
+const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')!;
+const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
 const newTown = menu.querySelector<HTMLButtonElement>('#new-town')!;
 const loadTown = menu.querySelector<HTMLButtonElement>('#load-town')!;
 const resume = menu.querySelector<HTMLButtonElement>('#continue-town')!;
@@ -43,6 +48,8 @@ let action: Action = 'new';
 let active: TownHistory | undefined;
 let game: ReturnType<typeof startPlayroom> | undefined;
 let stopDemo: (() => void) | undefined;
+let christmas: boolean | undefined;
+let seasonTimer = 0;
 initLanguage(storage);
 const languagePicker = createLanguagePicker((next) => {
   const changed = next !== getLanguage();
@@ -79,6 +86,7 @@ function localize() {
   document.documentElement.lang = getLanguage();
   document.title = t('pageTitle');
   document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content = t('description');
+  greeting.textContent = t('christmasGreeting');
   newTown.textContent = t('newTown');
   loadTown.textContent = t('loadTown');
   saveAs.textContent = t('saveTown');
@@ -94,11 +102,32 @@ function localize() {
 
 function showDemo() {
   try {
-    stopDemo = startDemo(demo);
+    stopDemo = startDemo(demo, christmas);
   } catch (error) {
     console.error('Could not render the demo town', error);
     setMenuStatus('demoUnavailable');
   }
+}
+
+function refreshSeason() {
+  const now = new Date();
+  const next = isChristmasSeason(now);
+  if (christmas !== next) {
+    christmas = next;
+    menu.classList.toggle('christmas', christmas);
+    greeting.hidden = !christmas;
+    logo.src = favicon.href = christmas
+      ? '/start-menu/railway-town-christmas.webp'
+      : '/start-menu/railway-town.webp';
+    themeColor.content = christmas ? '#f3f6f1' : '#fcf6e8';
+    if (stopDemo) {
+      stopDemo();
+      stopDemo = undefined;
+      showDemo();
+    }
+  }
+  window.clearTimeout(seasonTimer);
+  seasonTimer = window.setTimeout(refreshSeason, nextLocalMidnight(now).getTime() - now.getTime());
 }
 
 function returnToMenu() {
@@ -107,6 +136,7 @@ function returnToMenu() {
   menu.hidden = false;
   setMenuStatus(active?.persisted ? undefined : 'townUnsaved');
   updateMenu();
+  refreshSeason();
   showDemo();
   resume.focus();
 }
@@ -234,11 +264,21 @@ function refresh() {
 }
 window.addEventListener('storage', refresh, { signal });
 window.addEventListener('pageshow', refresh, { signal });
+window.addEventListener('pageshow', refreshSeason, { signal });
+document.addEventListener(
+  'visibilitychange',
+  () => {
+    if (!document.hidden) refreshSeason();
+  },
+  { signal },
+);
 menuActions.after(languagePicker.element);
 localize();
+refreshSeason();
 showDemo();
 import.meta.hot?.dispose(() => {
   events.abort();
+  window.clearTimeout(seasonTimer);
   languagePicker.dispose();
   game?.dispose();
   stopDemo?.();

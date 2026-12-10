@@ -69,7 +69,7 @@ const snow = new Color(0xfff1de);
 // Paint the slopes continuously across triangles rather than choosing one
 // color per face. The underlying peaks remain raised in an STL.
 export function valleyColor(coverage: number, fraction: number, variant: Variant) {
-  return (variant === 'winter' ? snow : grass)
+  return (variant === 'winter' || variant === 'christmas' ? snow : grass)
     .clone()
     .lerp(stone, MathUtils.smoothstep(fraction, 0.19, 0.37))
     .lerp(snow, MathUtils.smoothstep(fraction, 0.61, 0.76))

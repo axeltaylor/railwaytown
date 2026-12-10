@@ -1,6 +1,15 @@
 import type { Variant } from './path';
 
-export const MATERIAL_NAMES = ['wood', 'leaf', 'petal', 'gold', 'stone', 'snow'] as const;
+export const MATERIAL_NAMES = [
+  'wood',
+  'leaf',
+  'petal',
+  'gold',
+  'stone',
+  'snow',
+  'christmasGreen',
+  'red',
+] as const;
 export type MaterialName = (typeof MATERIAL_NAMES)[number];
 
 type Relief = {
@@ -16,6 +25,64 @@ type Relief = {
 export function reliefPattern(variant: Variant, length: number): Relief[] {
   const reliefs: Relief[] = [];
   if (variant === 'classic') return reliefs;
+  if (variant === 'christmas') {
+    // Both shoulders carry soft snowbanks and chunky holly motifs. Nothing
+    // reaches the wheel grooves or the flat mating landings at the ends.
+    for (const side of [-1, 1]) {
+      const z = side * 16.75;
+      for (const fraction of [0.23, 0.45, 0.57, 0.79]) {
+        const x = length * fraction;
+        reliefs.push({
+          x,
+          z,
+          length: 7.7,
+          width: 2.2,
+          height: 1.85,
+          angle: side * 0.025,
+          material: 'snow',
+        });
+      }
+      for (const fraction of [0.33, 0.69]) {
+        const x = length * fraction;
+        reliefs.push(
+          {
+            x: x - 3,
+            z,
+            length: 3.4,
+            width: 1.35,
+            height: 1.65,
+            angle: side * -0.28,
+            material: 'christmasGreen',
+          },
+          {
+            x: x + 3,
+            z,
+            length: 3.4,
+            width: 1.35,
+            height: 1.65,
+            angle: side * 0.28,
+            material: 'christmasGreen',
+          },
+        );
+        for (const [dx, dz] of [
+          [-0.8, -0.7],
+          [-0.8, 0.7],
+          [0.9, 0],
+        ] as const) {
+          reliefs.push({
+            x: x + dx,
+            z: z + dz,
+            length: 1.25,
+            width: 1.05,
+            height: 2.4,
+            angle: 0,
+            material: 'red',
+          });
+        }
+      }
+    }
+    return reliefs;
+  }
   for (const [fraction, side] of [
     [0.24, -1],
     [0.34, -1],

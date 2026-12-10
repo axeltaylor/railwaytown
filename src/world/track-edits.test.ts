@@ -8,7 +8,10 @@ function town(kinds: TrackKind[]): Layout {
     version: 1,
     start: { x: 0, z: 0, heading: 0 },
     scenery: [],
-    segments: kinds.map((kind, i) => ({ kind, variant: TRACK_VARIANTS[i % 4] })),
+    segments: kinds.map((kind, i) => ({
+      kind,
+      variant: TRACK_VARIANTS[i % TRACK_VARIANTS.length],
+    })),
   };
 }
 const straightaway = (): TrackKind[] => Array(5).fill('straight');

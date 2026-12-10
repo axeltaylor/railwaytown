@@ -1,6 +1,7 @@
 export const en = {
   pageTitle: 'Railway Town · Wooden railway playroom',
   description: 'Build a wooden railway, run a little train, and 3D print your favorite pieces.',
+  christmasGreeting: 'Merry Christmas!',
   language: 'Language',
   newTown: 'New town',
   loadTown: 'Load town',
@@ -137,6 +138,11 @@ export const en = {
   pasture: 'Sheep pasture',
   'water-tower': 'Water tower',
   cottage: 'Village cottage',
+  'christmas-tree': 'Christmas tree',
+  'christmas-presents': 'Christmas presents',
+  snowman: 'Snowman',
+  'gingerbread-cottage': 'Gingerbread cottage',
+  'christmas-station': 'Christmas station',
   viaduct: 'Wooden viaduct',
   'hill-bridge': 'Grassy hill tunnel',
   'hill-up-low': 'Lower uphill ramp',
@@ -163,6 +169,7 @@ export const en = {
   meadow: 'Meadow',
   alpine: 'Alpine',
   winter: 'Winter',
+  christmas: 'Christmas',
   track: 'Track',
 } as const;
 

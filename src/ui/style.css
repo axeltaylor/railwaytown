@@ -502,7 +502,10 @@
 }
 
 .toy-panel.is-scenery-picker {
-  flex-wrap: wrap;
+  display: grid;
+  width: min(720px, calc(100vw - 24px));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: stretch;
 }
 
 @media (max-width: 610px) {
@@ -689,6 +692,22 @@
 
 .toy-panel.is-fan .toy-variant[data-variant='winter'] img {
   background: #dceaf0;
+}
+
+.toy-panel.is-fan .toy-variant[data-variant='christmas'] img {
+  background: #e5efdf;
+}
+
+.toy-panel.is-fan[data-view='style'] button {
+  width: clamp(48px, 17vw, 78px);
+}
+
+.toy-panel.is-fan[data-view='style'] button:nth-child(3) {
+  margin-bottom: var(--fan-rise);
+}
+
+.toy-panel.is-fan[data-view='style'] button:nth-child(even) {
+  margin-bottom: calc(var(--fan-rise) / 2);
 }
 
 .toy-panel.is-fan button:only-child,

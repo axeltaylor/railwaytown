@@ -18,6 +18,11 @@ export const SCENERY_KINDS = [
   'pasture',
   'water-tower',
   'cottage',
+  'christmas-tree',
+  'christmas-presents',
+  'snowman',
+  'gingerbread-cottage',
+  'christmas-station',
 ] as const;
 export type SceneryKind = (typeof SCENERY_KINDS)[number];
 export type Milk = 'farm' | 'wagon' | 'station';

@@ -171,9 +171,10 @@ function sceneryShape(prop: Prop) {
   const pose = sceneryPose(prop);
   switch (kind) {
     case 'tree':
+    case 'christmas-tree':
     case 'pond': {
-      const rx = kind === 'tree' ? 19.5 : 28;
-      const rz = kind === 'tree' ? 19.5 : 21.3;
+      const rx = kind === 'tree' ? 19.5 : kind === 'christmas-tree' ? 37.5 : 28;
+      const rz = kind === 'pond' ? 21.3 : rx;
       return [
         polygon(
           Array.from({ length: 16 }, (_, i) =>
@@ -188,12 +189,20 @@ function sceneryShape(prop: Prop) {
     }
     case 'station':
       return [rectangle(pose, -55, 55, -24.6, 23.4), rectangle(pose, -19, 19, 18.4, 31)];
+    case 'christmas-station':
+      return [rectangle(pose, -58.4, 58.4, -24.6, 23.4), rectangle(pose, -19, 19, 18.4, 31)];
     case 'pasture':
       return [rectangle(pose, -36, 36, -24, 24)];
     case 'water-tower':
       return [rectangle(pose, -19.5, 19.5, -19, 23)];
     case 'cottage':
       return [rectangle(pose, -27.2, 27.2, -20, 20)];
+    case 'christmas-presents':
+      return [rectangle(pose, -24, 24, -17, 17)];
+    case 'snowman':
+      return [rectangle(pose, -17, 17, -19, 19)];
+    case 'gingerbread-cottage':
+      return [rectangle(pose, -27.2, 27.2, -21, 21)];
   }
 }
 

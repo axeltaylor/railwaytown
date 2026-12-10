@@ -43,6 +43,7 @@ import { createCatalog, recipeKey, type Recipe } from './catalog';
 import { createCameraMotion } from './camera';
 import { renderThumbnails, trayRecipes } from './thumbnails';
 import { capFan, createSnapFeedback } from './connectors';
+import { buildDemoSnow } from './snow';
 
 function place(object: Object3D, pose: Pose, height = 0) {
   object.position.set(pose.x, height, pose.z);
@@ -84,10 +85,12 @@ export function createView(
   host: HTMLElement,
   {
     demo = false,
+    winterDemo = false,
     onFollowStop,
     onAboveInterrupt,
   }: {
     demo?: boolean;
+    winterDemo?: boolean;
     onFollowStop?: () => void;
     onAboveInterrupt?: (above: boolean) => void;
   } = {},
@@ -117,7 +120,8 @@ export function createView(
   renderer.toneMappingExposure = 1.12;
 
   const scene = new Scene();
-  scene.background = new Color(0xf4ddbd);
+  const snowy = demo && winterDemo;
+  scene.background = new Color(snowy ? 0xeaf2f8 : 0xf4ddbd);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 5000);
   camera.position.set(44, 335, 580);
   const controls = new MapControls(camera, canvas);
@@ -131,7 +135,7 @@ export function createView(
   controls.update();
   const cameraMotion = createCameraMotion(camera, controls, canvas, onFollowStop, onAboveInterrupt);
 
-  const sun = new DirectionalLight(0xfff0d7, 3.25);
+  const sun = new DirectionalLight(snowy ? 0xfff7eb : 0xfff0d7, 3.25);
   sun.position.set(-260, 440, 130);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, {
@@ -146,15 +150,20 @@ export function createView(
   sun.shadow.normalBias = 0.15;
   sun.shadow.radius = 5;
   sun.shadow.bias = -0.00015;
-  scene.add(sun, sun.target, new HemisphereLight(0xfff8ee, 0xe9c9ae, 1.3));
-  const floor = buildFloor(catalog.palette);
+  scene.add(
+    sun,
+    sun.target,
+    new HemisphereLight(snowy ? 0xeaf4ff : 0xfff8ee, snowy ? 0xc7d6e2 : 0xe9c9ae, 1.3),
+  );
+  const floor = buildFloor(catalog.palette, snowy);
   floor.surface.geometry.computeBoundingBox();
   const floorHalfWidth = floor.surface.geometry.boundingBox!.max.x;
-  const floorMap = catalog.palette.floor.map;
+  const floorMap = floor.map;
   const floorRepeat = floorMap?.repeat.clone();
   scene.add(floor.group);
 
   const world = new Group();
+  let demoSnow: ReturnType<typeof buildDemoSnow> | undefined;
   const loopGhost = new Group();
   const engine = catalog.instance('engine');
   const coach = catalog.instance('coach');
@@ -523,12 +532,14 @@ export function createView(
       crossingParts.clear();
       useWagon = layout.freight?.car === 'wagon';
       load.visible = layout.freight?.milk === 'wagon';
-      const pickup = layout.scenery.find(
-        ({ kind }) => kind === (layout.freight?.milk === 'station' ? 'station' : 'pasture'),
+      const pickup = layout.scenery.find(({ kind }) =>
+        layout.freight?.milk === 'station'
+          ? kind === 'station' || kind === 'christmas-station'
+          : kind === 'pasture',
       );
       townMilk.visible = !!pickup && layout.freight?.milk !== 'wagon';
       if (pickup) {
-        const station = pickup.kind === 'station';
+        const station = pickup.kind === 'station' || pickup.kind === 'christmas-station';
         place(
           townMilk,
           transformPose(sceneryPose(pickup), {
@@ -589,12 +600,22 @@ export function createView(
           }
         }
       });
+      const sceneryBounds: Box3[] = [];
       layout.scenery.forEach((prop, index) => {
         const part = catalog.instance(prop.kind);
         place(part, sceneryPose(prop));
         part.userData.selection = { type: 'scenery', index };
         world.add(part);
+        if (snowy) sceneryBounds.push(new Box3().setFromObject(part));
       });
+      if (snowy) {
+        demoSnow?.dispose();
+        demoSnow = buildDemoSnow(routes, sceneryBounds, {
+          material: floor.surface.material,
+          halfWidth: floorHalfWidth,
+        });
+        scene.add(demoSnow.group);
+      }
       dirty = true;
     },
     showTrackPreview,
@@ -771,6 +792,7 @@ export function createView(
       gateTargetMaterial.dispose();
       previewFinishes.forEach((material) => material.dispose());
       tinted.forEach((material) => material.dispose());
+      demoSnow?.dispose();
       floor.group.traverse((node) => {
         if (!(node instanceof Mesh)) return;
         node.geometry.dispose();

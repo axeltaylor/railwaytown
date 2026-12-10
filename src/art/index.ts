@@ -8,7 +8,13 @@ export {
   buildBus,
   buildMilk,
 } from './trains';
-export { buildStation, buildTree, buildFloor } from './scenery';
+export { buildStation, buildChristmasStation, buildTree, buildFloor } from './scenery';
 export { buildPond, buildPasture, buildWaterTower } from './town';
 export { buildCottage } from './cottage';
+export {
+  buildChristmasTree,
+  buildChristmasPresents,
+  buildSnowman,
+  buildGingerbreadCottage,
+} from './christmas';
 export { buildTunnel, buildCrossing } from './railway';

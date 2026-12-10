@@ -99,12 +99,19 @@ describe('saved playrooms', () => {
     const next = {
       ...original,
       segments: original.segments.map((segment) =>
-        segment.kind === 'straight' ? { ...segment, feature: 'tunnel' as const } : segment,
+        segment.kind === 'straight'
+          ? { ...segment, variant: 'christmas' as const, feature: 'tunnel' as const }
+          : segment,
       ),
       scenery: [
         ...original.scenery,
         { kind: 'pasture' as const, x: -90, z: 10, heading: Math.PI / 4 },
         { kind: 'cottage' as const, x: -155, z: 100, heading: Math.PI / 2 },
+        { kind: 'christmas-tree' as const, x: 20, z: 30, heading: -Math.PI / 4 },
+        { kind: 'christmas-presents' as const, x: 120, z: -50 },
+        { kind: 'snowman' as const, x: 10, z: 105 },
+        { kind: 'gingerbread-cottage' as const, x: -85, z: 40 },
+        { kind: 'christmas-station' as const, x: 90, z: -170 },
       ],
       freight: { car: 'wagon', milk: 'wagon' } as const,
     };

@@ -4,6 +4,7 @@ export const ca = {
   pageTitle: 'Railway Town · Trens de fusta',
   description:
     'Construeix un circuit de fusta, posa el tren en marxa i imprimeix en 3D les teves peces preferides.',
+  christmasGreeting: 'Bon Nadal!',
   language: 'Idioma',
   newTown: 'Poble nou',
   loadTown: 'Carrega un poble',
@@ -141,6 +142,11 @@ export const ca = {
   pasture: 'Prat de les ovelles',
   'water-tower': 'Dipòsit d’aigua',
   cottage: 'Caseta de poble',
+  'christmas-tree': 'Arbre de Nadal',
+  'christmas-presents': 'Regals de Nadal',
+  snowman: 'Ninot de neu',
+  'gingerbread-cottage': 'Casa de gingebre',
+  'christmas-station': 'Estació de Nadal',
   viaduct: 'Viaducte de fusta',
   'hill-bridge': 'Túnel sota el turó',
   'hill-up-low': 'Rampa de pujada inferior',
@@ -167,5 +173,6 @@ export const ca = {
   meadow: 'Prat',
   alpine: 'Alpí',
   winter: 'Hivern',
+  christmas: 'Nadal',
   track: 'Via',
 } satisfies Record<MessageKey, string>;

@@ -28,6 +28,8 @@ const materials = {
   gold: material,
   stone: material,
   snow: material,
+  christmasGreen: material,
+  red: material,
   mountain: material,
 };
 const origin = { x: 0, z: 0, heading: 0 };
@@ -194,8 +196,13 @@ describe('printable track surfaces', () => {
         expect(visited.size).toBe(neighbors.size);
         expect(geometry.boundingBox!.min.y).toBe(isDeck(kind) ? DECK_HEIGHT : 0);
         expect(geometry.boundingBox!.max.y).toBeGreaterThanOrEqual(10);
-        const groupCount =
-          variant === 'classic' ? 1 : variant === 'meadow' ? 4 : variant === 'alpine' ? 3 : 2;
+        const groupCount = {
+          classic: 1,
+          meadow: 4,
+          alpine: 3,
+          winter: 2,
+          christmas: 4,
+        }[variant];
         expect(geometry.groups.length).toBe(groupCount + (isValley(kind) ? 1 : 0));
       });
     }

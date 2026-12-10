@@ -31,7 +31,7 @@ export const TRACK_KINDS = [...TRAY_TRACK_KINDS, ...HILL_APPROACHES, ...IN_PLACE
 export type DeckKind = (typeof DECK_KINDS)[number];
 export type ValleyKind = (typeof VALLEY_KINDS)[number];
 export const DECK_HEIGHT = 68;
-export const TRACK_VARIANTS = ['classic', 'meadow', 'alpine', 'winter'] as const;
+export const TRACK_VARIANTS = ['classic', 'meadow', 'alpine', 'winter', 'christmas'] as const;
 export const TRACK_FEATURES = ['tunnel', 'crossing'] as const;
 
 export type TrackKind = (typeof TRACK_KINDS)[number];

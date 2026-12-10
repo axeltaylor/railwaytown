@@ -218,6 +218,30 @@ describe('turning placed toys', () => {
 });
 
 describe('new toy footprints', () => {
+  it('keeps the giant Christmas tree and other festive props away from the rails', () => {
+    const routes = routesOf(base);
+    for (const [kind, halfZ] of [
+      ['christmas-tree', 37.5],
+      ['christmas-presents', 17],
+      ['snowman', 19],
+      ['gingerbread-cottage', 21],
+    ] as const) {
+      const prop = { kind, x: 70, z: 20 + halfZ - 1 };
+      expect(canPlaceScenery(routes, [], prop)).toBe(false);
+      expect(canPlaceScenery(routes, [], { ...prop, z: prop.z + 2 })).toBe(true);
+    }
+  });
+
+  it('keeps the Christmas station roof and boarding step clear of the rails', () => {
+    const routes = routesOf(base);
+    const station = { kind: 'christmas-station', x: 70, z: -52 } as const;
+    expect(canPlaceScenery(routes, [], station)).toBe(true);
+    expect(canPlaceScenery(routes, [], { ...station, z: -49 })).toBe(false);
+    expect(canPlaceScenery(routes, [], { ...station, z: 44 })).toBe(false);
+    expect(canPlaceScenery(routes, [], { ...station, z: 46 })).toBe(true);
+    expect(canPlaceScenery(routes, [station], { ...station, x: 185 })).toBe(false);
+  });
+
   it('keeps the cottage roof clear of the rails and neighboring toys, including when turned', () => {
     const routes = routesOf(base);
     const cottage = { kind: 'cottage', x: 70, z: 44 } as const;

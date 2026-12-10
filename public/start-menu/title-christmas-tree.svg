@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 84">
+  <rect x="25" y="64" width="10" height="15" rx="3" fill="#986b47"/>
+  <path d="M28 28 Q30 25 32 28 L58 68 Q61 74 54 75 Q30 80 6 75 Q-1 74 2 68Z" fill="#194c38"/>
+  <path d="M29 18 Q30 16 32 19 L51 52 Q55 58 48 59 Q30 64 12 59 Q5 58 9 52Z" fill="#327551"/>
+  <path d="M29 9 Q30 6 32 10 L43 33 Q47 40 40 41 Q30 43 20 41 Q13 40 17 33Z" fill="#438761"/>
+  <path d="M13 55 Q21 57 27 55 Q34 60 42 55 L48 55 Q49 59 44 60 Q30 64 15 60 Q10 60 13 55Z" fill="#fffdf9"/>
+  <path d="M19 35 Q25 37 30 34 Q35 38 41 35 Q44 41 38 42 Q28 44 21 41 Q16 40 19 35Z" fill="#fffdf9"/>
+  <path d="M6 68 Q13 71 22 68 Q30 73 36 68 Q45 71 54 68 Q58 74 52 75 Q30 79 8 75 Q2 74 6 68Z" fill="#fffdf9"/>
+  <circle cx="22" cy="49" r="3.4" fill="#c7403c"/>
+  <circle cx="37" cy="48" r="3" fill="#f0c36a"/>
+  <circle cx="30" cy="30" r="3" fill="#c7403c"/>
+  <circle cx="15" cy="64" r="3" fill="#f0c36a"/>
+  <circle cx="43" cy="65" r="3.2" fill="#c7403c"/>
+  <path d="M30 1 L33.4 7.1 L40 8.1 L35 13 L36.2 19.4 L30 16.3 L23.8 19.4 L25 13 L20 8.1 L26.6 7.1Z" fill="#edb34b" stroke="#d59636" stroke-width=".8" stroke-linejoin="round"/>
+</svg>

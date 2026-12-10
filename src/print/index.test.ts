@@ -4,13 +4,18 @@ import {
   buildBus,
   buildCoach,
   buildCottage,
+  buildChristmasTree,
+  buildChristmasStation,
+  buildChristmasPresents,
   buildCrossing,
   buildEngine,
+  buildGingerbreadCottage,
   buildLoadedWagon,
   buildMilk,
   buildPasture,
   buildPond,
   buildStation,
+  buildSnowman,
   buildTree,
   buildTunnel,
   buildWagon,
@@ -149,6 +154,76 @@ describe('STL export', () => {
     ]);
   });
 
+  it.each([
+    ['Christmas tree', buildChristmasTree, 75, 75, 130],
+    ['Christmas station', buildChristmasStation, 117, 62, 71],
+    ['Christmas presents', buildChristmasPresents, 48, 34, 31],
+    ['Snowman', buildSnowman, 34, 38, 54],
+    ['Gingerbread cottage', buildGingerbreadCottage, 54.4, 42, 54],
+  ] as const)(
+    'prints a connected %s with four named color regions',
+    async (name, build, w, d, h) => {
+      const colors = new Map<string, MeshStandardMaterial>();
+      const materials = new Proxy(
+        {},
+        {
+          get: (_target, key: string) => {
+            if (!colors.has(key)) colors.set(key, new MeshStandardMaterial());
+            return colors.get(key);
+          },
+        },
+      ) as Palette;
+      const model = build(materials);
+      expect(model.name).toBe(name);
+      expect(model.children).toHaveLength(4);
+      expect(new Set(model.children.map((group) => group.name)).size).toBe(4);
+      const used = new Set();
+      for (const group of model.children) {
+        const regionMaterials = new Set();
+        group.traverse((node) => {
+          if (node instanceof Mesh) {
+            regionMaterials.add(node.material);
+            expect(node.geometry.hasAttribute('color')).toBe(false);
+          }
+        });
+        expect(regionMaterials.size).toBe(1);
+        for (const material of regionMaterials) used.add(material);
+      }
+      expect(used.size).toBe(4);
+      const bounds = new Box3().setFromObject(model);
+      expect(bounds.min.x).toBeGreaterThanOrEqual(-w / 2 - 0.001);
+      expect(bounds.max.x).toBeLessThanOrEqual(w / 2 + 0.001);
+      expect(bounds.min.z).toBeGreaterThanOrEqual(-d / 2 - 0.001);
+      expect(bounds.max.z).toBeLessThanOrEqual(d / 2 + 0.001);
+      expect(bounds.min.y).toBeCloseTo(0);
+      expect(bounds.max.y).toBeLessThan(h);
+      if (name === 'Christmas tree') expect(bounds.max.y).toBeGreaterThan(120);
+      const { size } = await inspect(await makeSTL(model));
+      expect(size.toArray()).toEqual([
+        expect.closeTo(bounds.max.x - bounds.min.x, 3),
+        expect.closeTo(bounds.max.z - bounds.min.z, 3),
+        expect.closeTo(bounds.max.y, 3),
+      ]);
+    },
+  );
+
+  it.each(['straight', 'left', 'right'] as const)(
+    'prints Christmas %s with unobstructed wheel grooves',
+    async (kind) => {
+      const track = buildTrack(kind, 'christmas', palette);
+      track.updateMatrixWorld(true);
+      for (let fraction = 0.05; fraction < 1; fraction += 0.05) {
+        const pose = sampleTrack(kind, fraction * trackLength(kind));
+        for (const z of [-11.5, 11.5]) {
+          const point = transformPose(pose, { x: 0, z, heading: 0 });
+          const ray = new Raycaster(new Vector3(point.x, 100, point.z), new Vector3(0, -1, 0));
+          expect(ray.intersectObject(track, true)[0]?.point.y).toBeCloseTo(6.8, 1);
+        }
+      }
+      await inspect(await makeSTL(track));
+    },
+  );
+
   it('leaves room for the original track, engine, coach and loaded wagon through the tunnel', () => {
     const tunnel = buildTunnel(palette);
     tunnel.updateMatrixWorld(true);
@@ -284,6 +359,7 @@ describe('STL export', () => {
     ['meadow road crossing', (palette: Palette) => buildCrossing(palette, 'meadow')],
     ['alpine road crossing', (palette: Palette) => buildCrossing(palette, 'alpine')],
     ['winter road crossing', (palette: Palette) => buildCrossing(palette, 'winter')],
+    ['Christmas road crossing', (palette: Palette) => buildCrossing(palette, 'christmas')],
     ['bus', buildBus],
     ['wagon', buildWagon],
     ['loaded wagon', buildLoadedWagon],
