@@ -21,6 +21,11 @@ body {
   height: 100dvh;
   overflow: hidden;
 }
+/* Allow tray scrolling while keeping browser zoom off the playroom. */
+#playroom,
+#playroom .toy-ui * {
+  touch-action: pan-x pan-y;
+}
 #railway-canvas {
   display: block;
   width: 100%;

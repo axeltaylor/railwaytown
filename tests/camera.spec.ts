@@ -198,7 +198,7 @@ test('two fingers pan and pinch without placing a toy', async ({ page, hasTouch 
   expect(await save(page)).toEqual(initial);
 });
 
-test('touch twist follows the fingers and snaps back from a small turn', async ({
+test('touch twist keeps a free angle after release and buttons turn from that angle', async ({
   page,
   hasTouch,
 }) => {
@@ -214,18 +214,20 @@ test('touch twist follows the fingers and snaps back from a small turn', async (
   await touch.move(1, { x: 0, y: 0 }, 28);
   await expect.poll(async () => turnBetween(before, await caps(page))).toBeGreaterThan(23);
   await expect.poll(async () => turnBetween(before, await caps(page))).toBeLessThan(33);
-  // Use normal motion for the release: the camera gently settles, rather
-  // than waiting for the fingers to lift before turning at all.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await touch.end();
-  await expect.poll(async () => Math.abs(turnBetween(before, await caps(page)))).toBeLessThan(1);
-  for (const [i, point] of (await caps(page)).entries()) {
-    expect(distance(before[i], point)).toBeLessThan(2);
-  }
+  const turned = await caps(page);
+  expect(turnBetween(before, turned)).toBeCloseTo(28, 0);
+  const palette = await openCamera(page);
+  await palette.getByRole('button', { name: 'Turn table right' }).click();
+  await expect
+    .poll(async () => Math.abs(turnBetween(turned, await caps(page)) - 90))
+    .toBeLessThan(1);
+  await palette.getByRole('button', { name: 'Turn table left' }).click();
+  await expect.poll(async () => distance(turned[0], (await caps(page))[0])).toBeLessThan(2);
   expect(await save(page)).toEqual(initial);
 });
 
-test('combined touch pan, zoom and twist keep the gesture midpoint anchored through the snap', async ({
+test('combined touch pan, zoom and free rotation keep the gesture midpoint anchored', async ({
   page,
   hasTouch,
 }) => {
@@ -239,20 +241,23 @@ test('combined touch pan, zoom and twist keep the gesture midpoint anchored thro
   const before = await caps(page);
   const scale = 1.3;
   const delta = { x: -24, y: 25 };
+  const turn = 72;
+  const radians = (turn * Math.PI) / 180;
   await touch.begin();
-  await touch.move(scale, delta, 72);
+  await touch.move(scale, delta, turn);
   await expect.poll(async () => turnBetween(before, await caps(page))).toBeGreaterThan(67);
   await touch.end();
   await expect
-    .poll(async () => Math.abs(turnBetween(before, await caps(page)) - 90))
+    .poll(async () => Math.abs(turnBetween(before, await caps(page)) - turn))
     .toBeLessThan(1);
   const after = await caps(page);
   for (let i = 0; i < before.length; i++) {
-    // Viewed from above, the transform is a clockwise 90° rotation and
-    // scaling about the midpoint, plus the fingers' translation.
+    // Viewed from above, rotation and scaling share the gesture midpoint.
+    const x = before[i].x - center.x;
+    const y = before[i].y - center.y;
     const expected = {
-      x: center.x + delta.x - (before[i].y - center.y) * scale,
-      y: center.y + delta.y + (before[i].x - center.x) * scale,
+      x: center.x + delta.x + (x * Math.cos(radians) - y * Math.sin(radians)) * scale,
+      y: center.y + delta.y + (x * Math.sin(radians) + y * Math.cos(radians)) * scale,
     };
     expect(distance(expected, after[i])).toBeLessThan(3);
   }
@@ -261,12 +266,41 @@ test('combined touch pan, zoom and twist keep the gesture midpoint anchored thro
   await touch.move(1, { x: 0, y: 0 }, 168);
   await touch.end(true);
   await expect
-    .poll(async () => Math.abs(turnBetween(before, await caps(page)) + 90))
+    .poll(async () => Math.abs(turnBetween(before, await caps(page)) + 120))
     .toBeLessThan(1);
   const turned = await caps(page);
   await touch.singleDrag({ x: -30, y: 25 });
   await expect.poll(async () => (await caps(page))[0].x - turned[0].x).toBeLessThan(-25);
   expect(await save(page)).toEqual(initial);
+});
+
+test('pinching or double-tapping playroom controls keeps the page at its scale', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(!hasTouch, 'Requires touch input');
+  await start(page);
+  const viewportScale = () => page.evaluate(() => window.visualViewport!.scale);
+  const initialScale = await viewportScale();
+  const before = await caps(page);
+  const button = page.getByRole('button', { name: 'Camera controls' });
+  const target = (await button.boundingBox())!;
+  await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+  await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(await viewportScale()).toBe(initialScale);
+
+  const palette = await openCamera(page);
+  const bounds = (await palette.boundingBox())!;
+  const touch = await touchGesture(page, {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  });
+  await touch.begin();
+  await touch.move(2.4, { x: 0, y: 0 });
+  await touch.end();
+  expect(await viewportScale()).toBe(initialScale);
+  expect(await caps(page)).toEqual(before);
 });
 
 test('train view finds the engine and whole-town recovery exits the low angle', async ({

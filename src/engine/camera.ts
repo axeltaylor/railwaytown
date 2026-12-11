@@ -7,14 +7,7 @@ export type CameraAngle = 'tabletop' | 'above' | 'train';
 type CameraPose = { target: Vector3; zoom: number; polar: number; azimuth: number; radius: number };
 type ScreenPoint = { x: number; y: number };
 type TouchPair = ScreenPoint & { span: number; angle: number };
-type TouchAnchor = { point: FloorPoint; screen: ScreenPoint };
-type Motion = {
-  from: CameraPose;
-  to: CameraPose;
-  elapsed: number;
-  duration: number;
-  anchor?: TouchAnchor;
-};
+type Motion = { from: CameraPose; to: CameraPose; elapsed: number; duration: number };
 const QUARTER_TURN = Math.PI / 2;
 const TWIST_SLOP = Math.PI / 36;
 const MIN_SPAN = 24;
@@ -48,8 +41,6 @@ export function createCameraMotion(
   const touches = new Map<number, ScreenPoint>();
   let drag: { previous: ScreenPoint; moved: boolean } | undefined;
   let pinch: { start: TouchPair; previous: TouchPair; turn: number; rotating: boolean } | undefined;
-  let settleAt: ScreenPoint | undefined;
-  let turnOrigin: number | undefined;
 
   function pose(): CameraPose {
     direction.copy(camera.position).sub(controls.target);
@@ -105,12 +96,7 @@ export function createCameraMotion(
     camera.updateMatrixWorld();
   }
 
-  function animate(
-    changes: Partial<CameraPose>,
-    duration: number,
-    immediately = false,
-    anchor?: TouchAnchor,
-  ) {
+  function animate(changes: Partial<CameraPose>, duration: number, immediately = false) {
     const current = pose();
     const next = { ...current, ...changes };
     const turn = next.azimuth - current.azimuth;
@@ -118,7 +104,7 @@ export function createCameraMotion(
     next.azimuth = current.azimuth + angleDelta(turn);
     motion = undefined;
     if (immediately || reducedMotion.matches) apply(next);
-    else motion = { from: current, to: next, elapsed: 0, duration, anchor };
+    else motion = { from: current, to: next, elapsed: 0, duration };
   }
 
   function changeAngle(next: CameraAngle) {
@@ -188,30 +174,12 @@ export function createCameraMotion(
     };
   }
 
-  function nearestTurn(azimuth: number) {
-    turnOrigin ??= azimuth;
-    return turnOrigin + Math.round((azimuth - turnOrigin) / QUARTER_TURN) * QUARTER_TURN;
-  }
-
   function screenOffset(point: ScreenPoint) {
     const rect = canvas.getBoundingClientRect();
     return {
       x: (2 * (point.x - rect.left)) / rect.width - 1,
       y: 1 - (2 * (point.y - rect.top)) / rect.height,
     };
-  }
-
-  function touchAnchor(view: CameraPose, point: ScreenPoint): TouchAnchor {
-    const screen = screenOffset(point);
-    const center = floorCenter(view);
-    const offset = floorPan(screen.x, screen.y, view.zoom, view);
-    return { screen, point: { x: center.x + offset.x, z: center.z + offset.z } };
-  }
-
-  function anchoredTarget(view: CameraPose, anchor: TouchAnchor) {
-    return centerOn(view, anchor.point).sub(
-      floorPan(anchor.screen.x, anchor.screen.y, view.zoom, view),
-    );
   }
 
   function transformTouch(previous: ScreenPoint, next: ScreenPoint, scale = 1, turn = 0) {
@@ -221,9 +189,17 @@ export function createCameraMotion(
       azimuth: current.azimuth + turn,
       zoom: Math.max(controls.minZoom, Math.min(controls.maxZoom, current.zoom * scale)),
     };
-    const anchor = touchAnchor(current, previous);
-    anchor.screen = screenOffset(next);
-    view.target = following ? followTarget(view) : anchoredTarget(view, anchor);
+    if (following) view.target = followTarget(view);
+    else {
+      // Keep the same point on the table under the fingers as they move.
+      const from = screenOffset(previous);
+      const to = screenOffset(next);
+      const center = floorCenter(current);
+      const offset = floorPan(from.x, from.y, current.zoom, current);
+      view.target = centerOn(view, { x: center.x + offset.x, z: center.z + offset.z }).sub(
+        floorPan(to.x, to.y, view.zoom, view),
+      );
+    }
     apply(view);
   }
 
@@ -232,7 +208,6 @@ export function createCameraMotion(
     pinch = undefined;
     if (touches.size === 1) drag = { previous: touches.values().next().value!, moved: false };
     else if (touches.size === 2) {
-      turnOrigin ??= pose().azimuth;
       const pair = touchPair();
       pinch = { start: pair, previous: pair, turn: 0, rotating: false };
     }
@@ -245,15 +220,9 @@ export function createCameraMotion(
       const next = touches.values().next().value!;
       const shift = Math.hypot(next.x - drag.previous.x, next.y - drag.previous.y);
       if (!shift || (!drag.moved && shift <= 7)) return;
-      const current = pose();
       stopCameraMotion();
       transformTouch(drag.previous, next);
       drag = { previous: next, moved: true };
-      if (
-        turnOrigin !== undefined &&
-        Math.abs(angleDelta(current.azimuth - nearestTurn(current.azimuth))) > 0.0001
-      )
-        settleAt = next;
     } else if (pinch && touches.size === 2) {
       const next = touchPair();
       const previous = pinch.previous;
@@ -284,27 +253,9 @@ export function createCameraMotion(
         menuTarget = undefined;
         cancelMotion();
         if (!following || scale !== 1 || turn) transformTouch(previous, next, scale, turn);
-        const current = pose();
-        if (
-          pinch.rotating ||
-          Math.abs(angleDelta(current.azimuth - nearestTurn(current.azimuth))) > 0.0001
-        )
-          settleAt = next;
       }
       pinch.previous = next;
     }
-  }
-
-  function settleTurn() {
-    if (!settleAt) return;
-    const current = pose();
-    const azimuth = nearestTurn(current.azimuth);
-    const anchor = touchAnchor(current, settleAt);
-    settleAt = undefined;
-    if (Math.abs(angleDelta(azimuth - current.azimuth)) < 0.0001) return;
-    const next = { ...current, azimuth };
-    next.target = following ? followTarget(next) : anchoredTarget(next, anchor);
-    animate(next, 0.24, false, following ? undefined : anchor);
   }
 
   // MapControls still owns mouse and keyboard input. Own the whole touch
@@ -316,7 +267,6 @@ export function createCameraMotion(
       if (!touches.size) {
         if (!controls.enabled || interacting) return;
         controls.enabled = false;
-        settleAt = undefined;
       } else flushTouch();
       canvas.setPointerCapture(event.pointerId);
       touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -337,10 +287,7 @@ export function createCameraMotion(
     flushTouch();
     touches.delete(event.pointerId);
     resetTouchPoints();
-    if (!touches.size) {
-      controls.enabled = true;
-      settleTurn();
-    }
+    if (!touches.size) controls.enabled = true;
   }
   canvas.addEventListener('pointerup', endTouch, eventOptions);
   canvas.addEventListener('pointercancel', endTouch, eventOptions);
@@ -537,7 +484,7 @@ export function createCameraMotion(
   function rotateTable(step: number, focus?: FloorPoint) {
     menuTarget = undefined;
     const base = motion?.to ?? pose();
-    const next = { ...base, azimuth: nearestTurn(base.azimuth) + step * QUARTER_TURN };
+    const next = { ...base, azimuth: base.azimuth + step * QUARTER_TURN };
     next.target = following ? followTarget(next) : centerOn(next, focus ?? floorCenter(base));
     animate(next, 0.48);
   }
@@ -553,15 +500,13 @@ export function createCameraMotion(
       const progress = reducedMotion.matches ? 1 : Math.min(motion.elapsed / motion.duration, 1);
       const ease = progress * progress * (3 - 2 * progress);
       const { from, to } = motion;
-      const next = {
+      apply({
         target: from.target.clone().lerp(to.target, ease),
         zoom: from.zoom + (to.zoom - from.zoom) * ease,
         polar: from.polar + (to.polar - from.polar) * ease,
         azimuth: from.azimuth + (to.azimuth - from.azimuth) * ease,
         radius: from.radius + (to.radius - from.radius) * ease,
-      };
-      if (motion.anchor) next.target = anchoredTarget(next, motion.anchor);
-      apply(next);
+      });
       if (progress === 1) motion = undefined;
       return;
     }
