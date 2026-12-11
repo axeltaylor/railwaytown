@@ -43,15 +43,28 @@ import {
   trackFeaturePose,
   type Cap,
 } from '../world/placement';
-import {
-  advanceCrossing,
-  canStartBus,
-  crossingClear,
-  TRAILING_CAR_OFFSET,
-  TRAIN_SPEED,
-  type Crossing,
-} from '../world/traffic';
+import { advanceCrossing, canStartBus, crossingClear, type Crossing } from '../world/traffic';
 import type { Recipe } from './catalog';
+import {
+  activeWagons,
+  trainOf,
+  withTrain,
+  trainFootprint,
+  fitsTrain,
+  constrainTravel,
+  wagonOffset,
+  wagonLoaded,
+  newWagon,
+  removeWagon,
+  MAX_WAGONS,
+  TRAIN_SPEEDS,
+  cargoStops,
+  deliveryStops,
+  nextVelocity,
+  type Train,
+  type TrainSpeed,
+} from '../world/train';
+import { createTrainAudio } from './train-audio';
 import { createView } from './view';
 import type { CameraAngle } from './camera';
 
@@ -103,6 +116,10 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   let placing: PlacementTool | null = null;
   let hover: { x: number; y: number } | null = null;
   let playing = false;
+  let velocity = 0;
+  let speed: TrainSpeed = 1;
+  let direction: 1 | -1 = 1;
+  const audio = createTrainAudio();
   let travel = Math.max(65, routes[0].length - 65);
   let exporting = false;
   let disposed = false;
@@ -110,6 +127,26 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   let previewEdit: TrackEdit | undefined;
   let proposedLoop: Layout | null = null;
   const crossings = new Map<Route['spans'][number], Crossing>();
+
+  const currentTrain = () => trainOf(history.layout);
+  const currentWagons = () => activeWagons(history.layout, routes[0]);
+  const footprint = () => trainFootprint(currentWagons().length);
+  const targetVelocity = () => (playing ? TRAIN_SPEEDS[speed] * direction : 0);
+  function carById(id: string) {
+    return currentTrain().wagons.find((car) => car.id === id);
+  }
+  function selectedCar() {
+    return selection?.type === 'car' ? carById(selection.id) : undefined;
+  }
+  function stopForEdit() {
+    playing = false;
+    velocity = 0;
+    ui.setState({ playing });
+  }
+  function updateTrain(train: Train) {
+    stopForEdit();
+    commit(withTrain(history.layout, train));
+  }
 
   function segmentsOf(route: number) {
     return route === 0 ? history.layout.segments : history.layout.tracks![route - 1].segments;
@@ -187,10 +224,13 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       ui.setState({
         selected: {
           type: 'train',
-          id: next.type,
-          piece: next.type === 'engine' ? (history.layout.engine ?? 'engine') : next.type,
-          cargo: next.type === 'wagon',
-          removeBlocked: 'keepTrain',
+          id: next.type === 'car' ? next.id : next.type,
+          piece:
+            next.type === 'engine' ? (history.layout.engine ?? 'engine') : carById(next.id)!.kind,
+          car: next.type === 'car' ? carById(next.id) : undefined,
+          cargo: next.type === 'car' ? carById(next.id)!.kind : undefined,
+          loaded: next.type === 'car' && wagonLoaded(currentTrain(), carById(next.id)!),
+          removeBlocked: next.type === 'engine' ? 'keepTrain' : undefined,
         },
       });
     }
@@ -212,10 +252,17 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       previous.closed && !route.closed
         ? ((shiftedTravel % previous.length) + previous.length) % previous.length
         : shiftedTravel;
-    travel = Math.max(
-      0,
-      Math.min(trainDistance ?? adjustedTravel, route.closed ? route.length : route.length - 22),
-    );
+    const cars = currentWagons();
+    const train = currentTrain();
+    travel = constrainTravel(route, trainDistance ?? adjustedTravel, cars.length);
+    // A removed track or moved train can invalidate its previous position; pause rather than jump while driving.
+    if (
+      (previous.closed && !route.closed) ||
+      trainDistance !== undefined ||
+      (!route.closed && travel !== adjustedTravel) ||
+      activeWagons(history.layout, previous).length !== cars.length
+    )
+      stopForEdit();
     view.rebuild(history.layout, routes);
     for (const line of routes) {
       for (const span of line.spans) {
@@ -225,7 +272,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
           crossing.elapsed !== undefined &&
           history.layout.engine !== 'santa-sleigh' &&
           line === route &&
-          !crossingClear(route, travel, (span.offset + span.end) / 2)
+          !crossingClear(route, travel, (span.offset + span.end) / 2, 0, footprint())
         ) {
           delete crossing.elapsed;
           crossing.waiting = true;
@@ -234,17 +281,26 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         view.updateCrossing(span, crossing);
       }
     }
-    view.train(route, travel);
+    view.train(route, travel, 0, false, direction);
     ui.setState({
       canUndo: history.canUndo,
       canCloseLoop: routes.some((line) => !line.closed),
-      wagon: history.layout.freight?.car === 'wagon',
-      loaded: history.layout.freight?.milk === 'wagon',
+      wagon: cars.some((car) => car.kind === 'wagon'),
+      loaded: cars.some((car) => car.kind === 'wagon' && wagonLoaded(train, car)),
+      quickSwap: train.wagons.length === 1 && ['coach', 'wagon'].includes(train.wagons[0].kind),
+      consist: train.wagons.map((car) => ({
+        ...car,
+        loaded: wagonLoaded(train, car),
+        parked: !cars.some((active) => active.id === car.id),
+      })),
+      canAddWagon: train.wagons.length < MAX_WAGONS && fitsTrain(route, train.wagons.length + 1),
+      speed,
+      direction,
       santaSleigh: history.layout.engine === 'santa-sleigh',
     });
     if (
-      history.layout.engine === 'santa-sleigh' &&
-      (selection?.type === 'coach' || selection?.type === 'wagon')
+      selection?.type === 'car' &&
+      (history.layout.engine === 'santa-sleigh' || !carById(selection.id))
     )
       selection = null;
     select(selection);
@@ -333,24 +389,59 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     view.showTrackPreview(kind, candidate.start, candidate.valid, [], ui.buildVariant);
   }
 
-  function toggleMilk() {
+  function toggleMilk(id?: string) {
     if (history.layout.engine === 'santa-sleigh') return;
-    const freight = history.layout.freight;
-    if (freight?.car !== 'wagon') return;
-    commit({
-      ...history.layout,
-      freight: { ...freight, milk: freight.milk === 'wagon' ? 'station' : 'wagon' },
-    });
+    const train = currentTrain();
+    const milk = train.milk;
+    const car = id
+      ? currentWagons().find((car) => car.id === id)
+      : (currentWagons().find(
+          (car) => car.kind === 'wagon' && milk.location === 'wagon' && milk.id === car.id,
+        ) ?? currentWagons().find((car) => car.kind === 'wagon'));
+    if (!car || car.kind !== 'wagon') return;
+    if (milk.location === 'wagon' && milk.id !== car.id) return ui.status('milkElsewhere');
+    const location = milk.location === 'wagon' ? 'station' : 'wagon';
+    if (!history.layout.train && history.layout.freight?.car === 'wagon') {
+      commit({ ...history.layout, freight: { car: 'wagon', milk: location } });
+    } else
+      commit(
+        withTrain(history.layout, {
+          ...train,
+          milk: location === 'wagon' ? { location, id: car.id } : { location },
+        }),
+      );
+  }
+
+  function toggleCargo() {
+    const car = selectedCar();
+    if (!car || !currentWagons().some((active) => active.id === car.id))
+      return ui.status('wagonParked');
+    if (car.kind === 'wagon') return toggleMilk(car.id);
+    const train = currentTrain();
+    const index = currentWagons().findIndex((active) => active.id === car.id);
+    const point = poseOnRoute(routes[0], travel - wagonOffset(index));
+    const stops = car.loaded ? deliveryStops : cargoStops[car.kind];
+    if (
+      !history.layout.scenery.some(
+        (prop) =>
+          stops.includes(prop.kind) && Math.hypot(prop.x - point.x, prop.z - point.z) <= 130,
+      )
+    )
+      return ui.status(car.loaded ? 'deliverAtStation' : 'loadAtStop');
+    commit(
+      withTrain(history.layout, {
+        ...train,
+        wagons: train.wagons.map((wagon) =>
+          wagon.id === car.id ? { ...wagon, loaded: !wagon.loaded } : wagon,
+        ),
+      }),
+    );
+    ui.status(car.loaded ? 'cargoDelivered' : 'cargoLoaded');
   }
 
   function toggleTrain() {
-    const route = routes[0];
-    if (!playing && !route.closed && travel >= route.length - 22) {
-      if (busBlocksTrain(62)) return ui.status('waitForBus');
-      travel = 62;
-      view.train(route, travel);
-    }
     playing = !playing;
+    if (playing) audio.resume();
     ui.setState({ playing });
   }
 
@@ -360,7 +451,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     return route.spans.some(
       (span) =>
         crossings.get(span)?.elapsed !== undefined &&
-        !crossingClear(route, next, (span.offset + span.end) / 2),
+        !crossingClear(route, next, (span.offset + span.end) / 2, 0, footprint()),
     );
   }
 
@@ -371,7 +462,15 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         crossing.waiting &&
         (!routes[0].spans.includes(span) ||
           history.layout.engine === 'santa-sleigh' ||
-          canStartBus(routes[0], travel, (span.offset + span.end) / 2, playing))
+          canStartBus(
+            routes[0],
+            travel,
+            (span.offset + span.end) / 2,
+            playing,
+            footprint(),
+            velocity,
+            targetVelocity(),
+          ))
       ) {
         crossing.waiting = false;
         crossing.elapsed = 0;
@@ -393,11 +492,12 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       const route = routes[selection.route];
       return trackFeaturePose(route.spans[selection.index]);
     }
-    if (selection)
-      return poseOnRoute(
-        routes[0],
-        selection.type === 'engine' ? travel : travel - TRAILING_CAR_OFFSET,
-      );
+    if (selection?.type === 'engine') return poseOnRoute(routes[0], travel);
+    if (selection?.type === 'car') {
+      const id = selection.id;
+      const index = currentWagons().findIndex((car) => car.id === id);
+      if (index >= 0) return poseOnRoute(routes[0], travel - wagonOffset(index));
+    }
   }
 
   function selectedRecipe(): Recipe | undefined {
@@ -408,8 +508,16 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     }
     if (selection.type === 'scenery') return history.layout.scenery[selection.index].kind;
     if (selection.type === 'engine') return history.layout.engine ?? 'engine';
-    if (selection.type === 'wagon' && history.layout.freight?.milk === 'wagon')
-      return 'loaded-wagon';
+    if (selection.type === 'car') {
+      const car = carById(selection.id);
+      if (!car) return;
+      const loaded = wagonLoaded(currentTrain(), car);
+      if ((!car.color || car.color === 'natural') && car.kind === 'wagon')
+        return loaded ? 'loaded-wagon' : 'wagon';
+      if ((!car.color || car.color === 'natural') && car.kind === 'coach' && !loaded)
+        return 'coach';
+      return { wagon: car.kind, color: car.color, loaded };
+    }
     return selection.type;
   }
 
@@ -426,7 +534,11 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       const name =
         typeof recipe === 'string'
           ? recipe
-          : recipe.variant + '-' + (recipe.feature ?? recipe.kind);
+          : 'wagon' in recipe
+            ? (recipe.loaded ? 'loaded-' : '') +
+              recipe.wagon +
+              (recipe.color && recipe.color !== 'natural' ? '-' + recipe.color : '')
+            : recipe.variant + '-' + (recipe.feature ?? recipe.kind);
       link.download = 'railwaytown-' + name + '-mm.stl';
       link.href = URL.createObjectURL(blob);
       document.body.append(link);
@@ -603,9 +715,14 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       undo,
       showTown: () => view.showTown(),
       revealSelection(menu) {
-        if (selection?.type === 'track' || selection?.type === 'scenery')
+        if (
+          selection?.type === 'track' ||
+          selection?.type === 'scenery' ||
+          selection?.type === 'car'
+        )
           view.revealSelection(selection, menu);
       },
+      revealTrain: view.revealTrain,
       restoreSelectionView: view.restoreSelectionView,
       toggleAbove(cap) {
         const next = angle === 'above' ? 'tabletop' : 'above';
@@ -666,6 +783,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       },
       letBusCross,
       toggleSantaSleigh() {
+        stopForEdit();
         const layout = { ...history.layout };
         if (layout.engine === 'santa-sleigh') delete layout.engine;
         else layout.engine = 'santa-sleigh';
@@ -673,11 +791,76 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       },
       toggleWagon() {
         if (history.layout.engine === 'santa-sleigh') return;
-        const previous = history.layout.freight;
-        const car = previous?.car === 'wagon' ? 'coach' : 'wagon';
-        commit({ ...history.layout, freight: { car, milk: previous?.milk ?? 'farm' } });
+        const train = currentTrain();
+        if (train.wagons.length !== 1 || !['coach', 'wagon'].includes(train.wagons[0].kind)) return;
+        const car = train.wagons[0];
+        const kind = car.kind === 'wagon' ? 'coach' : 'wagon';
+        if (!history.layout.train) {
+          const previous = history.layout.freight;
+          commit({ ...history.layout, freight: { car: kind, milk: previous?.milk ?? 'farm' } });
+        } else {
+          const milk =
+            train.milk.location === 'wagon' && kind === 'coach'
+              ? { location: 'waiting' as const }
+              : train.milk.location === 'waiting' && kind === 'wagon'
+                ? { location: 'wagon' as const, id: car.id }
+                : train.milk;
+          updateTrain({ wagons: [{ id: car.id, kind, color: car.color }], milk });
+        }
       },
-      toggleMilk,
+      addWagon(kind) {
+        if (history.layout.engine === 'santa-sleigh') return;
+        const train = currentTrain();
+        if (train.wagons.length >= MAX_WAGONS || !fitsTrain(routes[0], train.wagons.length + 1))
+          return ui.status('trainTooLong');
+        const car = newWagon(train, kind);
+        const milk =
+          train.milk.location === 'waiting' && kind === 'wagon'
+            ? { location: 'wagon' as const, id: car.id }
+            : train.milk;
+        updateTrain({ wagons: [...train.wagons, car], milk });
+      },
+      selectWagon(id) {
+        if (carById(id)) select({ type: 'car', id });
+      },
+      wagonPhoto(car) {
+        return view.photo({
+          wagon: car.kind,
+          color: car.color,
+          loaded: wagonLoaded(currentTrain(), car),
+        });
+      },
+      moveWagon(id, step) {
+        const train = currentTrain();
+        const index = train.wagons.findIndex((car) => car.id === id);
+        if (index < 0 || index + step < 0 || index + step >= train.wagons.length) return;
+        const wagons = train.wagons.slice();
+        [wagons[index], wagons[index + step]] = [wagons[index + step], wagons[index]];
+        updateTrain({ ...train, wagons });
+      },
+      colorWagon(id, color) {
+        const train = currentTrain();
+        updateTrain({
+          ...train,
+          wagons: train.wagons.map((car) => (car.id === id ? { ...car, color } : car)),
+        });
+      },
+      toggleMilk: () => toggleMilk(),
+      toggleCargo,
+      changeSpeed(next) {
+        speed = next;
+        ui.setState({ speed });
+      },
+      reverseTrain() {
+        direction = direction === 1 ? -1 : 1;
+        ui.setState({ direction });
+        view.train(routes[0], travel, 0, Math.abs(velocity) > 1, direction);
+      },
+      async toggleSound() {
+        const sound = await audio.toggle();
+        if (!disposed) ui.setState({ sound });
+      },
+      whistle: () => audio.whistle(),
       confirmPlacement,
       rotate,
       cancelPlacement,
@@ -730,6 +913,12 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         commit({ ...layout, ...destination, tracks }, distance);
       },
       removeSelection() {
+        if (selection?.type === 'car') {
+          const id = selection.id;
+          selection = null;
+          updateTrain(removeWagon(currentTrain(), id));
+          return;
+        }
         if (selection?.type === 'scenery') {
           const index = selection.index;
           selection = null;
@@ -800,9 +989,18 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       ui.dismissCap();
       const hit = view.hit(x, y);
       ui.dismissSelectionMenu();
-      if (hit?.milk && history.layout.freight?.car === 'wagon') {
-        selection = { type: 'wagon' };
-        toggleMilk();
+      if (hit?.milk && currentWagons().some((car) => car.kind === 'wagon')) {
+        const milk = currentTrain().milk;
+        const car =
+          hit.selection?.type === 'car'
+            ? carById(hit.selection.id)
+            : (currentWagons().find(
+                (car) => car.kind === 'wagon' && milk.location === 'wagon' && milk.id === car.id,
+              ) ?? currentWagons().find((car) => car.kind === 'wagon'));
+        if (car) {
+          selection = { type: 'car', id: car.id };
+          toggleMilk(car.id);
+        }
       } else {
         select(hit?.selection ?? null);
         if (hit?.crossingGate) letBusCross();
@@ -908,16 +1106,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
           ),
           ...history.layout.scenery.map((_, index) => ({ type: 'scenery' as const, index })),
           { type: 'engine' },
-          ...(history.layout.engine === 'santa-sleigh'
-            ? []
-            : [
-                {
-                  type:
-                    history.layout.freight?.car === 'wagon'
-                      ? ('wagon' as const)
-                      : ('coach' as const),
-                },
-              ]),
+          ...currentWagons().map((car) => ({ type: 'car' as const, id: car.id })),
         ];
         const index = items.findIndex((s) => sameSelection(s, selection));
         select(items[(index + (e.key === ']' ? 1 : -1) + items.length) % items.length]);
@@ -950,13 +1139,20 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   function tick(now: number) {
     const elapsed = Math.min((now - (last || now)) / 1000, 0.075);
     last = now;
-    if (playing) {
+    if (playing || Math.abs(velocity) > 0) {
       const route = routes[0];
-      const next = travel + elapsed * TRAIN_SPEED;
-      const updated = route.closed ? next % route.length : Math.min(next, route.length - 22);
+      const wasMoving = velocity !== 0;
+      velocity = nextVelocity(velocity, targetVelocity(), elapsed);
+      const requested = velocity * elapsed;
+      const updated = constrainTravel(route, travel + requested, currentWagons().length);
       if (updated !== travel && !busBlocksTrain(updated)) {
+        const moved = route.closed ? requested : updated - travel;
         travel = updated;
-        view.train(route, travel);
+        view.train(route, travel, moved, Math.abs(velocity) > 1, direction);
+        if (history.layout.engine !== 'santa-sleigh') audio.tick(now, velocity);
+      } else {
+        velocity = 0;
+        if (wasMoving) view.train(route, travel, 0, false, direction);
       }
     }
     tickCrossings(elapsed);
@@ -967,6 +1163,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     }
     const plus = view.render();
     if (plus) ui.setCaps(plus);
+    if (ui.wantsTrainTail) ui.setTrainTail(view.trainTail());
     frame = requestAnimationFrame(tick);
   }
   frame = requestAnimationFrame(tick);
@@ -977,9 +1174,11 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     },
     pause() {
       cancelAnimationFrame(frame);
+      audio.suspend();
     },
     resume() {
       last = 0;
+      audio.resume();
       frame = requestAnimationFrame(tick);
     },
     dispose() {
@@ -988,6 +1187,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       cancelAnimationFrame(frame);
       events.abort();
       ui.dispose();
+      audio.dispose();
       view.dispose();
     },
   };

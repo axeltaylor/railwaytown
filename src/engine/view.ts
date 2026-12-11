@@ -17,6 +17,7 @@ import {
   Plane,
   Raycaster,
   Scene,
+  SphereGeometry,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -43,7 +44,17 @@ import {
   sceneryPose,
 } from '../world/layout';
 import { capHeight, capKinds, trackFeaturePose, type Cap, type TrackEnd } from '../world/placement';
-import { crossingMotion, TRAILING_CAR_OFFSET, type Crossing } from '../world/traffic';
+import { crossingMotion, type Crossing } from '../world/traffic';
+import { carPoseOnRoute } from '../world/train-motion';
+import {
+  activeWagons,
+  trainOf,
+  wagonLoaded,
+  wagonOffset,
+  ENGINE_HALF_WHEELBASE,
+  WAGON_HALF_WHEELBASE,
+  type Wagon,
+} from '../world/train';
 import { CONNECTOR_CENTER, TRACK_HEIGHT } from '../track/mesh';
 import { createCatalog, recipeKey, type Recipe } from './catalog';
 import { createCameraMotion, type CameraAngle } from './camera';
@@ -70,22 +81,10 @@ function capPosition(route: Route, end: TrackEnd) {
 }
 
 function placeCar(car: Object3D, route: Route, travel: number, halfWheelbase: number) {
-  const front = poseOnRoute(route, travel + halfWheelbase);
-  const rear = poseOnRoute(route, travel - halfWheelbase);
-  const dx = front.x - rear.x;
-  const dz = front.z - rear.z;
-  const run = Math.hypot(dx, dz);
-  place(
-    car,
-    {
-      x: (front.x + rear.x) / 2,
-      z: (front.z + rear.z) / 2,
-      heading: run > 0 ? Math.atan2(dz, dx) : front.heading,
-    },
-    6.8 + (front.elevation + rear.elevation) / 2,
-  );
+  const pose = carPoseOnRoute(route, travel, halfWheelbase);
+  place(car, pose, 6.8 + pose.elevation);
   car.rotation.order = 'YXZ';
-  car.rotation.z = Math.atan2(front.elevation - rear.elevation, run);
+  car.rotation.z = pose.pitch;
 }
 
 export function createView(
@@ -178,20 +177,40 @@ export function createView(
   const flightObstacles: Box3[] = [];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   engine.add(catalog.instance('engine'));
-  const coach = catalog.instance('coach');
-  const wagon = catalog.instance('wagon');
-  const load = catalog.instance('milk');
-  load.position.y = 17.35;
-  wagon.add(load);
   const townMilk = catalog.instance('milk');
-  const cars = [engine, coach, wagon];
+  const cars: Group[] = [engine];
+  const wagons = new Map<string, Group>();
+  let active: Wagon[] = [];
   engine.userData.selection = { type: 'engine' };
-  coach.userData.selection = { type: 'coach' };
-  wagon.userData.selection = { type: 'wagon' };
-  load.userData.milk = true;
   townMilk.userData.milk = true;
-  scene.add(world, loopGhost, townMilk, ...cars);
-  let useWagon = false;
+  scene.add(world, loopGhost, townMilk, engine);
+  const steam = new Group();
+  const puffGeometry = new SphereGeometry(1, 10, 8);
+  for (let i = 0; i < 5; i++) {
+    const material = new MeshBasicMaterial({
+      color: 0xfff8e9,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    steam.add(new Mesh(puffGeometry, material));
+  }
+  steam.visible = false;
+  scene.add(steam);
+  const connections = new Group();
+  const drawbarGeometry = new BoxGeometry(1, 2.3, 2.3);
+  scene.add(connections);
+  let wheelTravel = 0;
+  function rotateWheels(car: Group, distance: number) {
+    const angle = reducedMotion.matches ? 0 : -distance / 9;
+    car.traverse((node) => {
+      if (node.name === 'rolling wheel') node.rotation.z = angle;
+      if (node.name === 'drive rod') {
+        node.position.x = -0.45 + Math.cos(angle) * 4.2;
+        node.position.y = 9 + Math.sin(angle) * 4.2;
+      }
+    });
+  }
   const trackParts = new Map<Route['spans'][number], Group>();
   const crossingParts = new Map<
     Route['spans'][number],
@@ -507,6 +526,30 @@ export function createView(
     );
   }
 
+  function revealAboveMenu(objects: readonly Object3D[], menu: DOMRectReadOnly) {
+    const frame = canvas.getBoundingClientRect();
+    if (!frame.height || !frame.width) return;
+    camera.updateMatrixWorld();
+    const projected = new Box2();
+    for (const object of objects) {
+      if (!object.visible) continue;
+      const bounds = new Box3().setFromObject(object);
+      if (bounds.isEmpty()) continue;
+      for (const x of [bounds.min.x, bounds.max.x])
+        for (const y of [bounds.min.y, bounds.max.y])
+          for (const z of [bounds.min.z, bounds.max.z])
+            projected.expandByPoint(new Vector3(x, y, z).project(camera));
+    }
+    if (projected.isEmpty()) return;
+    const left = ((menu.left - frame.left - 10) / frame.width) * 2 - 1;
+    const right = ((menu.right - frame.left + 10) / frame.width) * 2 - 1;
+    const bottom = 1 - ((menu.top - frame.top - 14) / frame.height) * 2;
+    if (projected.max.x < left || projected.min.x > right || projected.min.y >= bottom) return;
+    const top = 1 - (72 / frame.height) * 2;
+    const lift = Math.min(bottom - projected.min.y, top - projected.max.y);
+    if (lift > 0) cameraMotion.revealAbove(lift);
+  }
+
   return {
     canvas,
     catalog,
@@ -552,15 +595,36 @@ export function createView(
         if (newEngine === 'santa-sleigh') disposeSantaFlight = optimizeSantaFlight(instance);
         engine.add(instance);
       }
-      useWagon = layout.freight?.car === 'wagon';
-      load.visible = layout.freight?.milk === 'wagon';
+      const train = trainOf(layout);
+      active = activeWagons(layout, routes[0]);
+      for (const car of cars.slice(1)) car.removeFromParent();
+      cars.splice(1);
+      wagons.clear();
+      connections.clear();
+      for (const wagon of active) {
+        const loaded = wagonLoaded(train, wagon);
+        const group = catalog.instance({ wagon: wagon.kind, color: wagon.color, loaded });
+        group.userData.selection = { type: 'car', id: wagon.id };
+        if (wagon.kind === 'wagon' && loaded) {
+          const milk = group.getObjectByName('Milk churn');
+          if (milk) milk.userData.milk = true;
+        }
+        wagons.set(wagon.id, group);
+        cars.push(group);
+        scene.add(group);
+        const drawbar = new Mesh(drawbarGeometry, catalog.palette.darkWood);
+        drawbar.castShadow = true;
+        connections.add(drawbar);
+      }
       const pickup = layout.scenery.find(({ kind }) =>
-        layout.freight?.milk === 'station'
+        train.milk.location === 'station'
           ? kind === 'station' || kind === 'christmas-station'
           : kind === 'pasture',
       );
       townMilk.visible =
-        newEngine !== 'santa-sleigh' && !!pickup && layout.freight?.milk !== 'wagon';
+        newEngine !== 'santa-sleigh' &&
+        !!pickup &&
+        (train.milk.location === 'farm' || train.milk.location === 'station');
       if (pickup) {
         const station = pickup.kind === 'station' || pickup.kind === 'christmas-station';
         place(
@@ -722,34 +786,18 @@ export function createView(
     },
     revealSelection(selection: Selection, menu: DOMRectReadOnly) {
       const object = selectionObject(selection);
-      const frame = canvas.getBoundingClientRect();
-      if (!object || !frame.height || !frame.width) return;
-      const bounds = new Box3().setFromObject(object);
-      if (bounds.isEmpty()) return;
-
-      camera.updateMatrixWorld();
-      const projected = new Box2();
-      for (const x of [bounds.min.x, bounds.max.x])
-        for (const y of [bounds.min.y, bounds.max.y])
-          for (const z of [bounds.min.z, bounds.max.z]) {
-            const point = new Vector3(x, y, z).project(camera);
-            projected.expandByPoint(new Vector2(point.x, point.y));
-          }
-      const left = ((menu.left - frame.left - 10) / frame.width) * 2 - 1;
-      const right = ((menu.right - frame.left + 10) / frame.width) * 2 - 1;
-      const bottom = 1 - ((menu.top - frame.top - 14) / frame.height) * 2;
-      if (projected.max.x < left || projected.min.x > right || projected.min.y >= bottom) return;
-      // Keep the top of the selected toy below the controls at the top of the screen.
-      const top = 1 - (72 / frame.height) * 2;
-      const lift = Math.min(bottom - projected.min.y, top - projected.max.y);
-      if (lift > 0) cameraMotion.revealAbove(lift);
+      if (object) revealAboveMenu([object], menu);
+    },
+    revealTrain(menu: DOMRectReadOnly) {
+      revealAboveMenu(cars, menu);
     },
     restoreSelectionView: cameraMotion.restoreMenuView,
-    train(route: Route | undefined, distance: number) {
+    train(route: Route | undefined, distance: number, moved = 0, moving = false, direction = 1) {
       engine.visible = route !== undefined;
       const santa = engineKind === 'santa-sleigh';
-      coach.visible = engine.visible && !santa && !useWagon;
-      wagon.visible = engine.visible && !santa && useWagon;
+      for (const car of cars.slice(1)) car.visible = !!route && !santa;
+      connections.visible = !!route && !santa;
+      steam.visible = !!route && !santa && moving && !reducedMotion.matches && !demo;
       if (route) {
         if (santa) {
           animateSantaFlight(
@@ -761,10 +809,45 @@ export function createView(
             reducedMotion.matches,
           );
         } else {
-          placeCar(engine, route, distance, 16.75);
-          placeCar(useWagon ? wagon : coach, route, distance - TRAILING_CAR_OFFSET, 13.7);
+          wheelTravel += moved;
+          placeCar(engine, route, distance, ENGINE_HALF_WHEELBASE);
+          rotateWheels(engine, wheelTravel);
+          for (const [index, wagon] of active.entries()) {
+            const car = wagons.get(wagon.id)!;
+            placeCar(car, route, distance - wagonOffset(index), WAGON_HALF_WHEELBASE);
+            rotateWheels(car, wheelTravel);
+          }
+          const front = new Vector3();
+          const rear = new Vector3();
+          const axial = new Vector3(1, 0, 0);
+          for (let index = 0; index < active.length; index++) {
+            const leading = cars[index];
+            const trailing = cars[index + 1];
+            leading.updateMatrixWorld(true);
+            trailing.updateMatrixWorld(true);
+            leading.localToWorld(
+              front.set(index === 0 ? -30.4 : -25.6, index === 0 ? 10.9 : 10.7, 0),
+            );
+            trailing.localToWorld(rear.set(25.6, 10.7, 0));
+            const bar = connections.children[index];
+            bar.position.copy(front).lerp(rear, 0.5);
+            const length = front.sub(rear).length();
+            bar.scale.x = Math.max(0.1, length);
+            if (length > 0.001) bar.quaternion.setFromUnitVectors(axial, front.normalize());
+          }
+          if (steam.visible) {
+            engine.updateMatrixWorld(true);
+            for (const [index, node] of steam.children.entries()) {
+              const age = (Math.abs(wheelTravel) / 40 + index / 5) % 1;
+              node.position.copy(
+                engine.localToWorld(new Vector3(15.5 - direction * age * 13, 43 + age * 34, 0)),
+              );
+              node.scale.setScalar(2 + age * 5);
+              (node as Mesh<SphereGeometry, MeshBasicMaterial>).material.opacity = 0.33 * (1 - age);
+            }
+          }
         }
-        const ahead = poseOnRoute(route, distance + 48);
+        const ahead = poseOnRoute(route, distance + 48 * direction);
         cameraMotion.follow({
           y: engine.position.y + 17,
           x: engine.position.x * 0.65 + ahead.x * 0.35,
@@ -772,6 +855,23 @@ export function createView(
         });
       } else cameraMotion.follow(undefined);
       dirty = true;
+    },
+    trainTail() {
+      const tail = cars.at(-1)!;
+      const projected = tail.localToWorld(new Vector3(-34, 22, 0)).project(camera);
+      const x = ((1 + projected.x) * frameWidth) / 2;
+      const y = ((1 - projected.y) * frameHeight) / 2;
+      return {
+        x,
+        y,
+        visible:
+          tail.visible &&
+          x > 26 &&
+          x < frameWidth - 26 &&
+          y > 80 &&
+          y < frameHeight - 150 &&
+          Math.abs(projected.z) <= 1,
+      };
     },
     hit(x: number, y: number) {
       useRay(x, y);
@@ -851,6 +951,11 @@ export function createView(
           node.material.dispose();
         }
       });
+      drawbarGeometry.dispose();
+      puffGeometry.dispose();
+      steam.children.forEach((node) =>
+        (node as Mesh<SphereGeometry, MeshBasicMaterial>).material.dispose(),
+      );
       sun.shadow.dispose();
       catalog.dispose();
       renderer.dispose();

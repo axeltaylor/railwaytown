@@ -17,8 +17,9 @@ export function startDemo(host: HTMLElement, christmas = false) {
   let frame = 0;
   function tick(now: number) {
     if (now - last >= 1000 / 30) {
-      travel = (travel + Math.min((now - last) / 1000, 0.1) * 55) % route.length;
-      view.train(route, travel);
+      const moved = Math.min((now - last) / 1000, 0.1) * 55;
+      travel = (travel + moved) % route.length;
+      view.train(route, travel, moved, true);
       view.render();
       last = now;
     }

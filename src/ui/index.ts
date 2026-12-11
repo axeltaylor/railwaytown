@@ -12,6 +12,15 @@ import {
   type Variant,
 } from '../track/path';
 import { SCENERY_KINDS, type SceneryKind } from '../world/layout';
+import {
+  WAGON_KINDS,
+  MAX_WAGONS,
+  WAGON_COLORS,
+  type Wagon,
+  type WagonKind,
+  type WagonColor,
+  type TrainSpeed,
+} from '../world/train';
 
 import type { Cap } from '../world/placement';
 import type { SwapChoice } from '../world/track-edits';
@@ -19,6 +28,7 @@ import swapIcon from './icons/action-swap.svg';
 import busIcon from './icons/action-bus.svg';
 import followIcon from './icons/action-follow.svg';
 import milkIcon from './icons/action-milk.svg';
+import cargoIcon from './icons/action-cargo.svg';
 import optionsIcon from './icons/action-options.svg';
 import pauseIcon from './icons/action-pause.svg';
 import playIcon from './icons/action-play.svg';
@@ -46,20 +56,18 @@ export interface UIState {
   trainView?: boolean;
   following?: boolean;
   wagon?: boolean;
+  quickSwap?: boolean;
+  consist?: (Wagon & { parked: boolean })[];
+  canAddWagon?: boolean;
+  speed?: TrainSpeed;
+  direction?: 1 | -1;
+  sound?: boolean;
   loaded?: boolean;
   santaSleigh?: boolean;
   crossing?: 'ready' | 'waiting' | 'moving';
   selected?: {
     type: 'track' | 'scenery' | 'train' | 'bus';
-    piece:
-      | TrackKind
-      | TrackFeature
-      | SceneryKind
-      | 'bus'
-      | 'engine'
-      | 'santa-sleigh'
-      | 'coach'
-      | 'wagon';
+    piece: TrackKind | TrackFeature | SceneryKind | 'bus' | 'engine' | 'santa-sleigh' | WagonKind;
     id: string;
     variant?: Variant;
     removeBlocked?: 'removeEndOnly' | 'keepTrack' | 'keepTrain' | 'removeBusWithCrossing';
@@ -69,7 +77,9 @@ export interface UIState {
     moveTrain?: boolean;
     canRotate?: boolean;
     feature?: TrackFeature;
-    cargo?: boolean;
+    car?: Wagon;
+    cargo?: WagonKind;
+    loaded?: boolean;
   } | null;
 }
 export interface UICallbacks {
@@ -88,6 +98,7 @@ export interface UICallbacks {
   removeSelection(): void;
   revealSelection(menu: DOMRectReadOnly): void;
   restoreSelectionView(): void;
+  revealTrain(menu: DOMRectReadOnly): void;
   addRamps(): void;
   previewHeight(): boolean;
   buildHeightPreview(): void;
@@ -105,6 +116,16 @@ export interface UICallbacks {
   removeFeature(): void;
   letBusCross(): void;
   toggleWagon(): void;
+  addWagon(kind: WagonKind): void;
+  selectWagon(id: string): void;
+  wagonPhoto(car: Wagon): string;
+  moveWagon(id: string, step: 1 | -1): void;
+  colorWagon(id: string, color: WagonColor): void;
+  toggleCargo(): void;
+  changeSpeed(speed: TrainSpeed): void;
+  reverseTrain(): void;
+  toggleSound(): void;
+  whistle(): void;
   toggleSantaSleigh(): void;
   toggleMilk(): void;
   confirmPlacement(): void;
@@ -320,13 +341,53 @@ export function createUI(
     getFan?: () => FanChoice[];
   };
   let latestCaps: CapProjection[] = [];
+  const wagonPlus = button(t('addWagon'), 'toy-wagon-plus toy-disc', () => {
+    openTool('train');
+    showPanel('wagon-picker', '.toy-wagon-choice');
+  });
+  wagonPlus.innerHTML =
+    '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 7v18M7 16h18"/></svg>';
+  wagonPlus.hidden = true;
+  root.querySelector('.toy-bottom')!.before(wagonPlus);
+  let trainTail: { x: number; y: number; visible: boolean } | undefined;
+  function wantsTrainTail() {
+    return (
+      tray === 'selection' &&
+      panelView === 'main' &&
+      state.selected?.type === 'train' &&
+      !state.playing &&
+      !state.santaSleigh &&
+      !!state.canAddWagon &&
+      !placementKind
+    );
+  }
+  function updateWagonPlus() {
+    wagonPlus.hidden = !wantsTrainTail() || !trainTail?.visible;
+    if (!wagonPlus.hidden && trainTail) {
+      wagonPlus.style.left = trainTail.x + 'px';
+      wagonPlus.style.top = trainTail.y + 'px';
+    }
+  }
   const capKey = (cap: Cap) => `${cap.route}:${cap.end}`;
   const sameCap = (a: Cap | null | undefined, b: Cap | null | undefined) =>
     !!a && !!b && capKey(a) === capKey(b);
   let panelKey = '';
   let selectionMenuOpen = false;
-  type PanelView = 'main' | 'options' | 'style' | 'height' | 'swap' | 'print' | 'build-style';
+  type PanelView =
+    | 'main'
+    | 'options'
+    | 'style'
+    | 'height'
+    | 'swap'
+    | 'print'
+    | 'build-style'
+    | 'train-builder'
+    | 'wagon-picker'
+    | 'drive';
   let panelView: PanelView = 'main';
+  let consistScrollLeft = 0;
+  const trainShelfOpen = () =>
+    tray === 'train' && (panelView === 'train-builder' || panelView === 'wagon-picker');
   const selectionTriggers = {
     height: 'toy-height',
     options: 'toy-options',
@@ -383,8 +444,11 @@ export function createUI(
     render();
     if (tray === 'selection' && view !== 'main') {
       callbacks.revealSelection(panel.getBoundingClientRect());
-      if (view !== 'print' && view !== 'build-style') animateSelectionMenu(selectionTriggers[view]);
+      if (!state.selected?.car && view in selectionTriggers)
+        animateSelectionMenu(selectionTriggers[view as keyof typeof selectionTriggers]);
     }
+    if (tray === 'train' && (view === 'train-builder' || view === 'wagon-picker') && !state.playing)
+      callbacks.revealTrain(panel.getBoundingClientRect());
     if (focus) panel.querySelector<HTMLButtonElement>(focus)?.focus();
   }
 
@@ -429,6 +493,9 @@ export function createUI(
   function backPanel() {
     if (panelView === 'print') showPanel('options', '.toy-print');
     else if (panelView === 'build-style') showPanel('main', '.toy-build-style');
+    else if (panelView === 'wagon-picker') showPanel('train-builder', '.toy-add-wagon');
+    else if (panelView === 'train-builder') showPanel('main', '.toy-train-builder');
+    else if (panelView === 'drive') showPanel('main', '.toy-drive');
     else if (panelView !== 'main') returnToSelection(selectionTriggers[panelView]);
   }
 
@@ -529,6 +596,179 @@ export function createUI(
     panel.appendChild(variants);
   }
 
+  const cargoNames: Record<WagonKind, MessageKey> = {
+    coach: 'passengers',
+    wagon: 'milkCargo',
+    'timber-wagon': 'logs',
+    'gift-wagon': 'gifts',
+    'animal-wagon': 'sheep',
+    'mail-wagon': 'mail',
+  };
+  function cargoLabel(kind: WagonKind, loaded: boolean) {
+    return kind === 'wagon'
+      ? t(loaded ? 'unloadMilk' : 'loadMilk')
+      : t(loaded ? 'unloadCargo' : 'loadCargo', { cargo: t(cargoNames[kind]) });
+  }
+  function shelfHeader(label: MessageKey, subtitle?: string) {
+    const header = document.createElement('div');
+    header.className = 'toy-train-shelf-header';
+    const back = button(t('back'), 'toy-back toy-shelf-back', backPanel);
+    back.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5.5-6.5 6.5 6.5 6.5"/></svg>';
+    const heading = document.createElement('div');
+    heading.className = 'toy-shelf-heading';
+    const title = document.createElement('span');
+    title.className = 'toy-shelf-title';
+    title.textContent = t(label);
+    heading.append(title);
+    if (subtitle) {
+      const detail = document.createElement('span');
+      detail.className = 'toy-shelf-detail';
+      detail.textContent = subtitle;
+      heading.append(detail);
+    }
+    header.append(back, heading);
+    panel.append(header);
+    return header;
+  }
+  function renderTrainBuilder() {
+    panel.setAttribute('aria-label', t('buildTrain'));
+    const cars = state.consist ?? [];
+    const header = shelfHeader(
+      'yourTrain',
+      t(cars.length === 1 ? 'oneWagon' : 'wagonCount', { count: cars.length }),
+    );
+    const add = action(t('addWagon'), 'toy-add-wagon', () =>
+      showPanel('wagon-picker', '.toy-wagon-choice'),
+    );
+    const plus = document.createElement('span');
+    plus.className = 'toy-shelf-plus';
+    plus.setAttribute('aria-hidden', 'true');
+    plus.textContent = '+';
+    add.prepend(plus);
+    add.disabled = !state.canAddWagon;
+    header.append(add);
+    panel.style.setProperty('--train-card-count', String(cars.length + 1));
+    const row = document.createElement('div');
+    row.className = 'toy-consist';
+    row.addEventListener(
+      'wheel',
+      (event) => {
+        // A conventional mouse wheel browses the shelf too. Leave trackpad swipes,
+        // shift-wheel and pinch-to-zoom to the browser.
+        if (
+          event.ctrlKey ||
+          event.shiftKey ||
+          Math.abs(event.deltaX) >= Math.abs(event.deltaY) ||
+          row.scrollWidth <= row.clientWidth
+        )
+          return;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? row.clientWidth : 1;
+        row.scrollLeft += event.deltaY * unit;
+        event.preventDefault();
+      },
+      { passive: false },
+    );
+    callbacks.loadImages(['engine']);
+    for (const [index, car] of cars.entries()) {
+      const label = t('wagonNumber', { count: index + 1, piece: t(car.kind) });
+      const el = button(label, 'toy-choice toy-consist-car', () => callbacks.selectWagon(car.id));
+      el.dataset.wagonId = car.id;
+      const img = image(car.kind);
+      img.src = callbacks.wagonPhoto(car);
+      const number = document.createElement('span');
+      number.className = 'toy-wagon-number';
+      number.setAttribute('aria-hidden', 'true');
+      number.textContent = String(index + 1);
+      const name = document.createElement('span');
+      name.className = 'toy-wagon-name';
+      name.textContent = t(car.kind);
+      const marker = document.createElement('span');
+      marker.className = 'toy-wagon-marker';
+      marker.textContent = car.parked
+        ? t('parked')
+        : car.loaded
+          ? t('loaded')
+          : car.color && car.color !== 'natural'
+            ? t(car.color)
+            : '';
+      if (car.loaded && !car.parked) marker.classList.add('is-loaded');
+      if (marker.textContent) el.setAttribute('aria-description', marker.textContent);
+      el.append(number, img, name, marker);
+      if (car.parked) el.classList.add('is-parked');
+      row.append(el);
+    }
+    const engineCard = document.createElement('span');
+    engineCard.className = 'toy-choice toy-consist-engine';
+    engineCard.append(image('engine'));
+    const title = document.createElement('span');
+    title.className = 'toy-wagon-name';
+    title.textContent = t('engine');
+    engineCard.append(title);
+    row.prepend(engineCard);
+    panel.append(row);
+    row.scrollLeft = consistScrollLeft;
+    if (!state.canAddWagon || state.consist?.some((car) => car.parked)) {
+      const hint = document.createElement('span');
+      hint.className = 'toy-train-hint';
+      hint.textContent = t(
+        state.consist?.some((car) => car.parked)
+          ? 'wagonParked'
+          : (state.consist?.length ?? 0) >= MAX_WAGONS
+            ? 'wagonLimit'
+            : 'trainTooLong',
+      );
+      panel.append(hint);
+    }
+  }
+  function renderWagonPicker() {
+    panel.setAttribute('aria-label', t('chooseWagon'));
+    callbacks.loadImages(WAGON_KINDS);
+    shelfHeader('chooseWagon');
+    const gallery = document.createElement('div');
+    gallery.className = 'toy-wagon-gallery';
+    for (const kind of WAGON_KINDS) {
+      const el = button(t(kind), 'toy-choice toy-wagon-choice', () => {
+        callbacks.addWagon(kind);
+        showPanel('train-builder', '.toy-add-wagon');
+        // Keep the add action accessible and reveal the newly attached wagon at the far end.
+        const row = panel.querySelector<HTMLElement>('.toy-consist');
+        if (row) row.scrollLeft = row.scrollWidth;
+        if (!state.canAddWagon)
+          row?.querySelector<HTMLButtonElement>('.toy-consist-car:last-child')?.focus();
+      });
+      el.disabled = !state.canAddWagon;
+      el.append(image(kind));
+      const name = document.createElement('span');
+      name.textContent = t(kind);
+      const plus = document.createElement('span');
+      plus.className = 'toy-gallery-plus';
+      plus.setAttribute('aria-hidden', 'true');
+      plus.textContent = '+';
+      el.append(name, plus);
+      gallery.append(el);
+    }
+    panel.append(gallery);
+  }
+  function renderDriveControls() {
+    panel.setAttribute('aria-label', t('drivingControls'));
+    panel.append(action(t('back'), 'toy-back toy-secondary', backPanel));
+    panel.append(action(t('playTrain'), 'toy-play', callbacks.toggleTrain, playIcon));
+    const speeds = ['slowSpeed', 'normalSpeed', 'fastSpeed'] as const;
+    speeds.forEach((label, index) => {
+      const control = action(t(label), 'toy-speed toy-secondary', () =>
+        callbacks.changeSpeed(index as TrainSpeed),
+      );
+      control.dataset.speed = String(index);
+      panel.append(control);
+    });
+    panel.append(
+      action(t('reverseTrain'), 'toy-direction toy-secondary', callbacks.reverseTrain),
+      action(t('soundOn'), 'toy-sound toy-secondary', callbacks.toggleSound),
+      action(t('whistle'), 'toy-whistle toy-secondary', callbacks.whistle),
+    );
+  }
+
   function renderSelectionBar(selected: NonNullable<UIState['selected']>) {
     const piece = t(selected.piece);
     const title = document.createElement('span');
@@ -594,9 +834,17 @@ export function createUI(
       el.prepend(image(variant));
     }
     if (selected.type === 'train') {
-      if (selected.cargo)
-        row.appendChild(selectionAction(t('loadMilk'), 'toy-milk', callbacks.toggleMilk, milkIcon));
-      else trainActions(row);
+      if (selected.cargo) {
+        row.appendChild(
+          selectionAction(
+            cargoLabel(selected.cargo, !!selected.loaded),
+            'toy-cargo',
+            callbacks.toggleCargo,
+            selected.cargo === 'wagon' ? milkIcon : cargoIcon,
+          ),
+        );
+        if (selected.cargo === 'coach') trainActions(row);
+      } else trainActions(row);
     }
 
     const blocked = selected.removeBlocked;
@@ -688,7 +936,48 @@ export function createUI(
     }
 
     panel.setAttribute('aria-label', t('selectedOptions'));
-    if (selected.type === 'train' && selected.cargo) trainActions(panel);
+    if (selected.type === 'train' && selected.car) {
+      const car = selected.car;
+      const index = state.consist?.findIndex((wagon) => wagon.id === car.id) ?? -1;
+      const color = car.color ?? 'natural';
+      const recolor = action(
+        t('wagonColor', { color: t(color) }),
+        'toy-secondary toy-wagon-color',
+        () => {
+          callbacks.colorWagon(
+            car.id,
+            WAGON_COLORS[(WAGON_COLORS.indexOf(color) + 1) % WAGON_COLORS.length],
+          );
+        },
+      );
+      const forward = action(t('moveWagonForward'), 'toy-secondary', () =>
+        callbacks.moveWagon(car.id, -1),
+      );
+      const backward = action(t('moveWagonBack'), 'toy-secondary', () =>
+        callbacks.moveWagon(car.id, 1),
+      );
+      forward.disabled = index <= 0;
+      backward.disabled = index < 0 || index >= (state.consist?.length ?? 0) - 1;
+      panel.append(recolor, forward, backward);
+      if (car.kind !== 'coach') trainActions(panel);
+      if (car.kind !== 'wagon') {
+        const hint = document.createElement('span');
+        hint.className = 'toy-train-hint toy-cargo-hint';
+        const source = (
+          {
+            coach: 'station',
+            'timber-wagon': 'tree',
+            'gift-wagon': 'christmas-presents',
+            'animal-wagon': 'pasture',
+            'mail-wagon': 'cottage',
+          } as const
+        )[car.kind];
+        hint.textContent = t(selected.loaded ? 'deliverAtStation' : 'cargoSource', {
+          place: t(source).toLowerCase(),
+        });
+        panel.append(hint);
+      }
+    }
     if (selected.moveTrain) {
       const move = action(t('putTrainHere'), 'toy-move-train', callbacks.moveTrain);
       move.prepend(image('engine'));
@@ -728,20 +1017,30 @@ export function createUI(
             selected?.addRamps,
             selected?.moveTrain,
             selected?.cargo,
-            panelView === 'print' && selected?.cargo && state.loaded,
+            selected?.car,
+            selected?.loaded,
+            state.consist?.map((car) => car.id),
           ])
         : tray === 'cap'
           ? 'cap:' + capKey(activeCap!)
-          : (tray ?? '') + ':' + panelView;
+          : tray === 'train' && (panelView === 'train-builder' || panelView === 'wagon-picker')
+            ? JSON.stringify([tray, panelView, state.consist, state.canAddWagon])
+            : (tray ?? '') + ':' + panelView;
     if (key !== panelKey) {
       const focused = document.activeElement;
       const restoreFocus = panel.contains(focused);
+      const oldRow = panel.querySelector<HTMLElement>('.toy-consist');
+      if (oldRow) consistScrollLeft = oldRow.scrollLeft;
+      const focusedWagon = focused instanceof HTMLElement ? focused.dataset.wagonId : undefined;
+      const focusedAdd = focused?.classList.contains('toy-add-wagon');
       const oldAction =
         focused instanceof HTMLButtonElement && selectionBar.contains(focused)
           ? focused.dataset.action
           : undefined;
       const oldView = panel.dataset.view;
-      const openingSelectionMenu = tray === 'selection' && panelView !== 'main';
+      const openingSelectionMenu =
+        (tray === 'selection' && panelView !== 'main') ||
+        (tray === 'train' && (panelView === 'train-builder' || panelView === 'wagon-picker'));
       if (selectionMenuOpen && !openingSelectionMenu) callbacks.restoreSelectionView();
       selectionMenuOpen = openingSelectionMenu;
       panelKey = key;
@@ -755,10 +1054,15 @@ export function createUI(
       panel.classList.toggle('is-cap', tray === 'cap');
       panel.classList.toggle('is-track-picker', tray === 'track' && panelView === 'main');
       panel.classList.toggle('is-scenery-picker', tray === 'scenery');
-      panel.classList.toggle('is-train-controls', tray === 'train');
+      panel.classList.toggle(
+        'is-train-controls',
+        tray === 'train' || (tray === 'selection' && !!selected?.car && panelView === 'options'),
+      );
+      panel.classList.toggle('is-wagon-builder', tray === 'train' && panelView === 'train-builder');
+      panel.classList.toggle('is-wagon-picker', tray === 'train' && panelView === 'wagon-picker');
       panel.classList.toggle(
         'is-fan',
-        tray === 'selection' && panelView !== 'main' && panelView !== 'print',
+        tray === 'selection' && panelView !== 'main' && panelView !== 'print' && !selected?.car,
       );
       if (!tray) return;
 
@@ -848,6 +1152,12 @@ export function createUI(
               ),
             );
         }
+      } else if (tray === 'train' && panelView === 'train-builder') {
+        renderTrainBuilder();
+      } else if (tray === 'train' && panelView === 'wagon-picker') {
+        renderWagonPicker();
+      } else if (tray === 'train' && panelView === 'drive') {
+        renderDriveControls();
       } else if (tray === 'train') {
         panel.setAttribute('aria-label', t('trainControls'));
         trainActions(panel);
@@ -862,6 +1172,12 @@ export function createUI(
         panel.append(
           action(t('useWagon'), 'toy-wagon toy-secondary', callbacks.toggleWagon),
           action(t('loadMilk'), 'toy-milk', callbacks.toggleMilk, milkIcon),
+          action(t('buildTrain'), 'toy-train-builder', () =>
+            showPanel('train-builder', '.toy-add-wagon'),
+          ),
+          action(t('drivingControls'), 'toy-drive toy-secondary', () =>
+            showPanel('drive', '.toy-speed'),
+          ),
         );
       } else if (selected) {
         renderSelectionBar(selected);
@@ -869,7 +1185,12 @@ export function createUI(
         if (oldAction) selectionBar.querySelector<HTMLButtonElement>('.' + oldAction)?.focus();
       }
       if (restoreFocus && panelView === oldView) {
-        panel.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus();
+        const previous = focusedWagon
+          ? panel.querySelector<HTMLButtonElement>(`[data-wagon-id="${focusedWagon}"]`)
+          : focusedAdd
+            ? panel.querySelector<HTMLButtonElement>('.toy-add-wagon:not([disabled])')
+            : undefined;
+        (previous ?? panel.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus();
       }
     }
 
@@ -910,7 +1231,7 @@ export function createUI(
       if (images[key] && img.getAttribute('src') !== images[key]) img.src = images[key];
     }
     const wagon = panel.querySelector<HTMLButtonElement>('.toy-wagon');
-    if (wagon) wagon.hidden = !!state.santaSleigh;
+    if (wagon) wagon.hidden = !!state.santaSleigh || !state.quickSwap;
     if (wagon) {
       const label = state.wagon ? t('useCoach') : t('useWagon');
       setActionLabel(wagon, label);
@@ -921,6 +1242,29 @@ export function createUI(
       milk.hidden = !state.wagon || !!state.santaSleigh;
       setActionLabel(milk, label);
     }
+    const builder = panel.querySelector<HTMLButtonElement>('.toy-train-builder');
+    if (builder) builder.hidden = !!state.santaSleigh;
+    const cargo = root.querySelector<HTMLButtonElement>('.toy-cargo');
+    if (cargo && state.selected?.cargo)
+      setActionLabel(cargo, cargoLabel(state.selected.cargo, !!state.selected.loaded));
+    for (const control of panel.querySelectorAll<HTMLButtonElement>('.toy-speed')) {
+      control.setAttribute(
+        'aria-pressed',
+        String(Number(control.dataset.speed) === (state.speed ?? 1)),
+      );
+    }
+    const direction = panel.querySelector<HTMLButtonElement>('.toy-direction');
+    if (direction)
+      setActionLabel(
+        direction,
+        t('reverseTrain'),
+        t(state.direction === -1 ? 'backward' : 'forward'),
+      );
+    if (direction) direction.setAttribute('aria-pressed', String(state.direction === -1));
+    const sound = panel.querySelector<HTMLButtonElement>('.toy-sound');
+    if (sound) setActionLabel(sound, t(state.sound ? 'soundOff' : 'soundOn'));
+    const whistle = panel.querySelector<HTMLButtonElement>('.toy-whistle');
+    if (whistle) whistle.disabled = !state.sound;
     const bus = root.querySelector<HTMLButtonElement>('.toy-bus');
     if (bus) {
       const label =
@@ -942,8 +1286,9 @@ export function createUI(
     cameraTrain.setAttribute('aria-pressed', String(!!state.trainView));
     cameraMenu.classList.toggle('is-following', !!state.following || !!state.trainView);
     for (const [tool, el] of dockButtons) el.setAttribute('aria-expanded', String(tray === tool));
-    dock.hidden = !!placementKind || panelView === 'build-style';
+    dock.hidden = !!placementKind || panelView === 'build-style' || trainShelfOpen();
     renderPanel();
+    updateWagonPlus();
     updateCaps();
     renderFan();
   }
@@ -1163,6 +1508,8 @@ export function createUI(
       el.setAttribute('aria-label', label);
       el.title = label;
     }
+    wagonPlus.setAttribute('aria-label', t('addWagon'));
+    wagonPlus.title = t('addWagon');
     setLoop(loopState, loopCount);
     renderLiveMessage();
     panelKey = '';
@@ -1175,6 +1522,13 @@ export function createUI(
   localize();
 
   return {
+    get wantsTrainTail() {
+      return wantsTrainTail();
+    },
+    setTrainTail(next: { x: number; y: number; visible: boolean }) {
+      trainTail = next;
+      updateWagonPlus();
+    },
     get buildVariant(): Variant {
       return buildVariant;
     },
@@ -1225,7 +1579,7 @@ export function createUI(
       placementKind = kind;
       snapCaps = joins;
       placement.hidden = !kind;
-      dock.hidden = !!kind || panelView === 'build-style';
+      dock.hidden = !!kind || panelView === 'build-style' || trainShelfOpen();
       localizePlacement();
       rotate.hidden = !canRotate;
       place.disabled = !valid;

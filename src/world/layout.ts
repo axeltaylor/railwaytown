@@ -1,3 +1,4 @@
+import { isTrain, type Train } from './train';
 import {
   advance,
   endElevation,
@@ -54,20 +55,23 @@ export interface Layout {
   scenery: Prop[];
   tracks?: TrackChain[];
   freight?: Freight;
+  train?: Train;
   engine?: EngineKind;
   theme?: 'christmas';
 }
 export type Selection =
   | { type: 'track'; route: number; index: number }
   | { type: 'scenery'; index: number }
-  | { type: 'engine' | 'coach' | 'wagon' }
+  | { type: 'engine' }
+  | { type: 'car'; id: string }
   | { type: 'bus'; route: number; index: number };
 
 export function sameSelection(a: Selection, b: Selection | null) {
   return (
     a.type === b?.type &&
     (!('index' in a) || ('index' in b && a.index === b.index)) &&
-    (!('route' in a) || ('route' in b && a.route === b.route))
+    (!('route' in a) || ('route' in b && a.route === b.route)) &&
+    (!('id' in a) || ('id' in b && a.id === b.id))
   );
 }
 
@@ -151,6 +155,7 @@ export function isLayout(value: unknown): value is Layout {
     ) &&
     (data.theme === undefined || data.theme === 'christmas') &&
     (data.engine === undefined || data.engine === 'engine' || data.engine === 'santa-sleigh') &&
+    (data.train === undefined || isTrain(data.train)) &&
     (data.freight === undefined ||
       (!!data.freight &&
         ['coach', 'wagon'].includes(data.freight.car) &&

@@ -24,6 +24,8 @@ import {
   type Palette,
 } from '../art';
 import { buildTrack } from '../track';
+import { buildTrainWagon } from '../art/trains';
+import { WAGON_KINDS } from '../world/train';
 import {
   DECK_KINDS,
   HILL_APPROACHES,
@@ -378,6 +380,19 @@ describe('STL export', () => {
             expect(ray.intersectObject(model, true)[0]?.point.y).toBeCloseTo(6.8, 1);
           }
         }
+      });
+    }
+  }
+
+  for (const kind of WAGON_KINDS) {
+    for (const loaded of [false, true]) {
+      it(`exports a connected ${loaded ? 'loaded' : 'empty'} ${kind} within the track clearance`, async () => {
+        const model = buildTrainWagon(palette, kind, 'blue', loaded);
+        const bounds = new Box3().setFromObject(model);
+        expect(bounds.max.y).toBeLessThanOrEqual(44);
+        expect(bounds.max.z).toBeLessThanOrEqual(15);
+        expect(bounds.min.z).toBeGreaterThanOrEqual(-15);
+        await inspect(await makeSTL(model));
       });
     }
   }

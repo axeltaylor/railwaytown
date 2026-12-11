@@ -176,7 +176,8 @@
     visibility: visible;
   }
 }
-.toy-plus {
+.toy-plus,
+.toy-wagon-plus {
   position: absolute;
   width: 44px;
   height: 44px;
@@ -185,7 +186,8 @@
   color: white;
   z-index: 2;
 }
-.toy-plus svg {
+.toy-plus svg,
+.toy-wagon-plus svg {
   width: 25px;
   fill: none;
   stroke: currentColor;
@@ -457,7 +459,8 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .toy-plus {
+  .toy-plus,
+  .toy-wagon-plus {
     width: 48px;
     height: 48px;
   }
@@ -826,4 +829,311 @@
 
 .toy-panel .toy-action[hidden] {
   display: none;
+}
+
+.toy-panel.is-wagon-builder,
+.toy-panel.is-wagon-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  border-radius: 24px;
+  background: linear-gradient(#fff8eb, #f7ead1);
+}
+.toy-panel.is-wagon-builder {
+  width: min(680px, calc(100vw - 24px), max(360px, calc(40px + 108px * var(--train-card-count))));
+}
+.toy-panel.is-wagon-picker {
+  width: min(680px, calc(100vw - 24px));
+}
+.toy-train-shelf-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.toy-shelf-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #e2c7a1;
+  border-radius: 15px;
+  background: #fff9ee;
+  color: #72553c;
+}
+.toy-shelf-back svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toy-shelf-heading {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  text-align: left;
+  line-height: 1.15;
+}
+.toy-shelf-title {
+  color: #63452f;
+  font-size: 17px;
+  font-weight: 800;
+}
+.toy-shelf-detail {
+  color: #806044;
+  font-size: 12px;
+  font-weight: 700;
+}
+.toy-panel .toy-add-wagon {
+  flex: 0 0 auto;
+  padding: 7px 13px 7px 9px;
+  border: 1px solid #87b990;
+  border-radius: 15px;
+  background: linear-gradient(#d8f1d1, #aedfb6);
+  color: #285738;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 1px #fff8;
+}
+.toy-shelf-plus {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #43845a;
+  color: white;
+  font-size: 23px;
+  line-height: 1;
+}
+.toy-consist {
+  display: flex;
+  align-items: stretch;
+  justify-content: safe center;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 8px;
+  border-radius: 17px;
+  background: #e5cda638;
+  box-shadow: inset 0 1px 3px #98744426;
+  scrollbar-width: thin;
+  scrollbar-color: #b99b72 #ead6b6;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 8px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .toy-consist {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .toy-consist::-webkit-scrollbar {
+    height: 9px;
+  }
+  .toy-consist::-webkit-scrollbar-track {
+    background: #ead6b6;
+    border-radius: 8px;
+    margin-inline: 8px;
+  }
+  .toy-consist::-webkit-scrollbar-thumb {
+    border: 1px solid #ead6b6;
+    border-radius: 8px;
+    background: #b99b72;
+  }
+}
+.toy-consist-car,
+.toy-consist-engine,
+.toy-wagon-gallery .toy-wagon-choice {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  grid-template-rows: 54px minmax(2.3em, auto) auto;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 5px 5px;
+  border: 1px solid #e4cba7;
+  border-radius: 13px;
+  background: linear-gradient(#fffaf0, #f8ead3);
+  color: #674831;
+  box-shadow: 0 2px 3px #98744413;
+  white-space: normal;
+  line-height: 1.15;
+  text-align: center;
+}
+.toy-consist-car,
+.toy-consist-engine {
+  flex: 0 0 100px;
+}
+.toy-consist-car::before {
+  content: '';
+  position: absolute;
+  top: 36px;
+  left: -9px;
+  width: 7px;
+  height: 5px;
+  border-radius: 3px;
+  background: #b39167;
+  pointer-events: none;
+}
+.toy-consist-engine {
+  background: #f0deb9;
+  border-color: #d9bc94;
+  box-shadow: inset 0 1px 2px #bca07722;
+}
+.toy-consist-engine img {
+  transform: scaleX(-1);
+}
+.toy-consist .toy-choice img,
+.toy-wagon-gallery .toy-choice img {
+  width: 78px;
+  max-width: 100%;
+  height: 54px;
+  object-fit: contain;
+}
+.toy-wagon-number {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  min-width: 17px;
+  height: 17px;
+  padding-inline: 3px;
+  border-radius: 9px;
+  background: #f1e0c2;
+  color: #846348;
+  font-size: 10px;
+  line-height: 17px;
+}
+.toy-wagon-name {
+  align-self: center;
+  text-wrap: balance;
+}
+.toy-consist-car.is-parked {
+  background: #f2e5ce;
+  border-style: dashed;
+  border-color: #bfa47d;
+}
+.toy-consist-car.is-parked img {
+  opacity: 0.65;
+}
+.toy-wagon-marker {
+  align-self: center;
+  min-height: 13px;
+  color: #806044;
+  font-size: 10px;
+  font-weight: 750;
+}
+.toy-wagon-marker.is-loaded {
+  color: #416d46;
+}
+.toy-wagon-marker.is-loaded::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 3px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: #6da77a;
+}
+.toy-train-hint {
+  font-size: 12px;
+  color: #72553c;
+  text-align: center;
+}
+.is-wagon-builder .toy-train-hint {
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #f1deb9;
+  font-weight: 750;
+}
+.toy-wagon-gallery {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  padding: 4px;
+}
+.toy-wagon-gallery .toy-wagon-choice {
+  grid-template-rows: 60px minmax(2.3em, auto);
+  align-items: center;
+  padding: 7px 4px 6px;
+}
+.toy-wagon-gallery .toy-choice img {
+  height: 60px;
+  width: 86px;
+}
+.toy-gallery-plus {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #d5e9cb;
+  color: #43845a;
+  font-size: 16px;
+  line-height: 19px;
+}
+.toy-consist .toy-choice:focus-visible,
+.toy-wagon-gallery .toy-choice:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .toy-shelf-back:hover {
+    background: #f1e2c8;
+  }
+  .toy-panel .toy-add-wagon:not(:disabled):hover {
+    background: #c4e7bd;
+    border-color: #679d75;
+  }
+  .toy-consist-car:hover,
+  .toy-wagon-gallery .toy-wagon-choice:hover {
+    background: #fffaf0;
+    border-color: #80a987;
+    box-shadow: inset 0 0 0 1px #80a987;
+  }
+}
+@media (max-width: 600px) {
+  .toy-panel.is-wagon-builder,
+  .toy-panel.is-wagon-picker {
+    width: min(420px, calc(100vw - 24px));
+    padding: 8px;
+    gap: 7px;
+  }
+  .toy-train-shelf-header {
+    gap: 7px;
+  }
+  .toy-shelf-title {
+    font-size: 15px;
+  }
+  .toy-panel .toy-add-wagon {
+    padding: 6px 10px 6px 7px;
+  }
+  .toy-consist-car,
+  .toy-consist-engine {
+    flex-basis: 90px;
+  }
+  .toy-wagon-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.toy-panel .toy-speed[aria-pressed='true'],
+.toy-panel .toy-direction[aria-pressed='true'] {
+  background: #b7deb8;
+  color: #315c3f;
+}
+.toy-panel .toy-cargo-hint {
+  flex-basis: 100%;
+}
+.toy-wagon-plus {
+  background: #68ac82;
 }

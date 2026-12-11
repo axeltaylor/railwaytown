@@ -20,6 +20,7 @@ import {
   type TrackKind,
 } from '../track/path';
 import { SCENERY_KINDS } from '../world/layout';
+import { WAGON_KINDS } from '../world/train';
 
 const trackCameraDirection = new Vector3(0.5, 1.5, 2.4).normalize();
 const horizontal = new Vector3(0, 1, 0).cross(trackCameraDirection).normalize();
@@ -32,6 +33,7 @@ export function trackThumbnailAngle(kind: TrackKind) {
 
 export function trayRecipes() {
   const items: Record<string, Recipe> = { engine: 'engine', 'santa-sleigh': 'santa-sleigh' };
+  for (const kind of WAGON_KINDS) items[kind] = { wagon: kind, loaded: kind !== 'coach' };
   for (const kind of [...SCENERY_KINDS, ...TRACK_FEATURES]) items[kind] = kind;
   for (const kind of TRACK_KINDS) {
     items[kind] = { kind, variant: 'classic' };
@@ -71,7 +73,9 @@ export function renderThumbnails(
       const center = bounds.getCenter(new Vector3());
       const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 1400);
       const direction =
-        typeof recipe === 'object' ? trackCameraDirection : new Vector3(1.05, 0.8, 2.3).normalize();
+        typeof recipe === 'object' && !('wagon' in recipe)
+          ? trackCameraDirection
+          : new Vector3(1.05, 0.8, 2.3).normalize();
       camera.position.copy(center).addScaledVector(direction, 450);
       camera.lookAt(center);
       camera.updateMatrixWorld();

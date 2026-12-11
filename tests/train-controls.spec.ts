@@ -40,14 +40,14 @@ for (const [locale, labels] of [
       await button(labels.train).click();
       const panel = page.getByRole('group', { name: labels.trainControls, exact: true });
       await page.evaluate(() => document.fonts.ready);
-      await expectContained(panel, 4);
+      await expectContained(panel, 6);
       await button(labels.useWagon).click();
-      await expectContained(panel, 5);
+      await expectContained(panel, 7);
       await button(labels.playTrain).click();
       await button(labels.loadMilk).click();
       await expect(button(labels.pauseTrain)).toBeVisible();
       await expect(button(labels.unloadMilk)).toBeVisible();
-      await expectContained(panel, 5);
+      await expectContained(panel, 7);
       if (!isMobile) {
         const controls = await panel.getByRole('button').all();
         const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
@@ -58,13 +58,23 @@ for (const [locale, labels] of [
       // Intermediate widths used to fall between the desktop size cap and mobile wrapping.
       for (const width of isMobile ? [320] : [800, 601]) {
         await page.setViewportSize({ width, height: 700 });
-        await expectContained(panel, 5);
+        await expectContained(panel, 7);
       }
       await button(labels.pauseTrain).click();
       await button(labels.useSantaSleigh).click();
-      await expectContained(panel, 3);
+      await expectContained(panel, 4);
       await button(labels.useLocomotive).click();
-      await expectContained(panel, 5);
+      await expectContained(panel, 7);
+      // The dedicated train shelf and collection replace the dock, and must fit the same
+      // narrow widths even when the localized wagon names occupy several lines.
+      await button(labels.buildTrain).click();
+      await expectContained(page.getByRole('group', { name: labels.buildTrain, exact: true }), 3);
+      await button(labels.addWagon).click();
+      await expectContained(page.getByRole('group', { name: labels.chooseWagon, exact: true }), 7);
+      await button(labels.back).click();
+      await expect(button(labels.addWagon)).toBeFocused();
+      await button(labels.back).click();
+      await expectContained(panel, 7);
     });
   });
 }

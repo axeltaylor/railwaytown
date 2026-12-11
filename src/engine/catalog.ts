@@ -23,6 +23,8 @@ import {
   createPalette,
 } from '../art';
 import { buildTrack, type Segment } from '../track';
+import { buildTrainWagon } from '../art/trains';
+import type { WagonColor, WagonKind } from '../world/train';
 
 const toys = {
   engine: buildEngine,
@@ -47,10 +49,13 @@ const toys = {
   milk: buildMilk,
 };
 export type Toy = keyof typeof toys;
-export type Recipe = Toy | Segment;
+export type WagonRecipe = { wagon: WagonKind; color?: WagonColor; loaded?: boolean };
+export type Recipe = Toy | Segment | WagonRecipe;
 
 export function recipeKey(recipe: Recipe) {
   if (typeof recipe === 'string') return recipe;
+  if ('wagon' in recipe)
+    return [recipe.wagon, recipe.color ?? 'natural', recipe.loaded ? 'loaded' : 'empty'].join('/');
   return recipe.variant + '/' + (recipe.feature === 'crossing' ? 'crossing' : recipe.kind);
 }
 
@@ -66,9 +71,11 @@ export function createCatalog() {
       item =
         typeof recipe === 'string'
           ? toys[recipe](palette)
-          : recipe.feature === 'crossing'
-            ? buildCrossing(palette, recipe.variant)
-            : buildTrack(recipe.kind, recipe.variant, palette);
+          : 'wagon' in recipe
+            ? buildTrainWagon(palette, recipe.wagon, recipe.color, recipe.loaded)
+            : recipe.feature === 'crossing'
+              ? buildCrossing(palette, recipe.variant)
+              : buildTrack(recipe.kind, recipe.variant, palette);
       prototypes.set(key, item);
     }
     return item;
