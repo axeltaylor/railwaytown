@@ -187,6 +187,16 @@
   gap: 8px;
   max-width: min(620px, calc(100vw - 24px));
 }
+.toy-panel.is-train-controls {
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toy-panel.is-train-controls .toy-action {
+  max-width: 100%;
+  white-space: normal;
+}
 .toy-choice,
 .toy-variant {
   border: 0;
