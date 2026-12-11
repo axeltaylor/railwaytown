@@ -53,6 +53,7 @@ import {
 } from '../world/traffic';
 import type { Recipe } from './catalog';
 import { createView } from './view';
+import type { CameraAngle } from './camera';
 
 type FloorPoint = Pick<Pose, 'x' | 'z'>;
 type PlacementTool =
@@ -80,7 +81,7 @@ function crossingKey({ start }: Route['spans'][number]) {
 
 export function startPlayroom(host: HTMLElement, history: TownHistory, returnToMenu: () => void) {
   let following = false;
-  let above = false;
+  let angle: CameraAngle = 'tabletop';
   const snowy = history.layout.theme === 'christmas';
   host.classList.toggle('christmas', snowy);
   const view = createView(host, {
@@ -89,9 +90,9 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       following = false;
       ui.setState({ following });
     },
-    onAboveInterrupt(isAbove) {
-      above = isAbove;
-      ui.setState({ above });
+    onAngleChange(next) {
+      angle = next;
+      ui.setState({ above: angle === 'above', trainView: angle === 'train' });
     },
   });
   const events = new AbortController();
@@ -492,6 +493,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
 
   function beginPlacement(tool: PlacementTool) {
     view.stopCameraMotion();
+    if (angle === 'train') view.setAngle('tabletop', undefined, true);
     placing = tool;
     if (tool.type === 'scenery') view.showSceneryPreview(tool.kind);
     const bounds = view.canvas.getBoundingClientRect();
@@ -606,10 +608,23 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       },
       restoreSelectionView: view.restoreSelectionView,
       toggleAbove(cap) {
-        above = !above;
-        view.setAbove(above, workPoint(cap));
-        ui.setState({ above });
+        const next = angle === 'above' ? 'tabletop' : 'above';
+        if (following) view.stopCameraMotion();
+        view.setAngle(next, workPoint(cap));
       },
+      toggleTrainView() {
+        if (angle === 'train') {
+          view.stopCameraMotion();
+          view.setAngle('tabletop');
+        } else {
+          following = true;
+          view.setFollowing(true);
+          view.setAngle('train');
+          ui.setState({ following });
+        }
+      },
+      zoomBy: view.zoomBy,
+      rotateTable: (step, cap) => view.rotateTable(step, workPoint(cap)),
       toggleFollow() {
         following = !following;
         view.setFollowing(following);
@@ -772,6 +787,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   );
   rebuild();
   if (snowy) view.showTown(true);
+  else if (history.persisted) view.showTown(true, true);
 
   function handleTap(x: number, y: number, pointerType: string) {
     if (previewEdit && view.hitEditPreview(x, y)) return buildHeightPreview();
@@ -795,13 +811,17 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   }
 
   let press: { x: number; y: number; id: number } | null = null;
+  const activePointers = new Set<number>();
   const canvas = view.canvas;
   canvas.setAttribute('aria-label', t('canvasLabel'));
   canvas.addEventListener(
     'pointerdown',
     (e) => {
       press =
-        e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
+        !activePointers.size && e.isPrimary && e.button === 0
+          ? { x: e.clientX, y: e.clientY, id: e.pointerId }
+          : null;
+      activePointers.add(e.pointerId);
     },
     options,
   );
@@ -816,7 +836,8 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   );
   canvas.addEventListener(
     'pointercancel',
-    () => {
+    (e) => {
+      activePointers.delete(e.pointerId);
       press = null;
     },
     options,
@@ -824,8 +845,25 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
   canvas.addEventListener(
     'pointerup',
     (e) => {
-      if (press?.id === e.pointerId) handleTap(e.clientX, e.clientY, e.pointerType);
+      const tap = activePointers.size === 1 && press?.id === e.pointerId;
+      activePointers.delete(e.pointerId);
       press = null;
+      if (tap) handleTap(e.clientX, e.clientY, e.pointerType);
+    },
+    options,
+  );
+  canvas.addEventListener(
+    'wheel',
+    () => {
+      press = null;
+    },
+    options,
+  );
+  canvas.addEventListener(
+    'lostpointercapture',
+    (e) => {
+      activePointers.delete(e.pointerId);
+      if (press?.id === e.pointerId) press = null;
     },
     options,
   );
@@ -850,6 +888,10 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       if (e.key === ' ') {
         e.preventDefault();
         toggleTrain();
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && ['+', '=', '-'].includes(e.key)) {
+        e.preventDefault();
+        view.zoomBy(e.key === '-' ? 1 / 1.28 : 1.28);
       }
       if (e.key === 'Enter' && placing) confirmPlacement();
       if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) rotate();

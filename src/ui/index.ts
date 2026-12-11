@@ -27,6 +27,11 @@ import rampsIcon from './icons/action-ramps.svg';
 import removeIcon from './icons/action-remove.svg';
 import turnIcon from './icons/action-turn.svg';
 import closeLoopIcon from './icons/close-loop.svg';
+import cameraIcon from './icons/camera.svg';
+import zoomInIcon from './icons/zoom-in.svg';
+import zoomOutIcon from './icons/zoom-out.svg';
+import tableTurnIcon from './icons/table-turn.svg';
+import trainViewIcon from './icons/train-view.svg';
 import fromAboveIcon from './icons/from-above.svg';
 import menuIcon from './icons/menu.svg';
 import showTownIcon from './icons/show-town.svg';
@@ -38,6 +43,7 @@ export interface UIState {
   canCloseLoop?: boolean;
   playing?: boolean;
   above?: boolean;
+  trainView?: boolean;
   following?: boolean;
   wagon?: boolean;
   loaded?: boolean;
@@ -72,6 +78,9 @@ export interface UICallbacks {
   undo(): void;
   showTown(): void;
   toggleAbove(cap?: Cap): void;
+  toggleTrainView(): void;
+  zoomBy(factor: number): void;
+  rotateTable(step: number, cap?: Cap): void;
   toggleFollow(): void;
   findLoop(cap?: Cap): void;
   buildLoop(): void;
@@ -115,7 +124,17 @@ const toolbarLabels = {
   'toy-loop-trigger': 'closeLoop',
   'toy-show-town': 'showTown',
   'toy-above': 'above',
+  'toy-camera-menu': 'cameraControls',
 } as const;
+
+const cameraActions = [
+  ['zoom-in', 'zoomIn', zoomInIcon],
+  ['zoom-out', 'zoomOut', zoomOutIcon],
+  ['turn-left', 'turnTableLeft', tableTurnIcon],
+  ['turn-right', 'turnTableRight', tableTurnIcon],
+  ['find-train', 'findTrain', followIcon],
+  ['train-view', 'trainView', trainViewIcon],
+] as const;
 
 const dockTools = [
   ['track', 'left', 'trackPieces'],
@@ -148,6 +167,15 @@ export function createUI(
       <div class="toy-toolbar-group toy-toolbar-view">
         ${toolbarButton('toy-show-town', showTownIcon)}
         ${toolbarButton('toy-above', fromAboveIcon, 'aria-pressed="false"')}
+        ${toolbarButton('toy-camera-menu', cameraIcon, 'aria-expanded="false" aria-controls="toy-camera-panel"')}
+        <div class="toy-camera-panel" id="toy-camera-panel" role="group" hidden>
+          ${cameraActions
+            .map(
+              ([action, , icon]) =>
+                `<button type="button" class="toy-camera-action toy-camera-${action}" data-camera="${action}"><img src="${icon}" alt="" draggable="false"><span></span></button>`,
+            )
+            .join('')}
+        </div>
       </div>
     </div>
     <div class="toy-fan" role="group" hidden></div>
@@ -206,8 +234,60 @@ export function createUI(
   const dock = root.querySelector<HTMLElement>('.toy-dock')!;
   const fan = root.querySelector<HTMLElement>('.toy-fan')!;
   const above = root.querySelector<HTMLButtonElement>('.toy-above')!;
-  root.querySelector('.toy-show-town')!.addEventListener('click', () => callbacks.showTown());
-  above.addEventListener('click', () => callbacks.toggleAbove(activeCap ?? undefined));
+  const cameraMenu = root.querySelector<HTMLButtonElement>('.toy-camera-menu')!;
+  const cameraPanel = root.querySelector<HTMLElement>('.toy-camera-panel')!;
+  const cameraFollow = cameraPanel.querySelector<HTMLButtonElement>('.toy-camera-find-train')!;
+  const cameraTrain = cameraPanel.querySelector<HTMLButtonElement>('.toy-camera-train-view')!;
+  function setCameraOpen(open: boolean) {
+    cameraPanel.hidden = !open;
+    cameraMenu.setAttribute('aria-expanded', String(open));
+  }
+  cameraMenu.addEventListener('click', () => setCameraOpen(!!cameraPanel.hidden));
+  root.querySelector('.toy-show-town')!.addEventListener('click', () => {
+    setCameraOpen(false);
+    callbacks.showTown();
+  });
+  above.addEventListener('click', () => {
+    setCameraOpen(false);
+    callbacks.toggleAbove(activeCap ?? undefined);
+  });
+  for (const el of cameraPanel.querySelectorAll<HTMLButtonElement>('button')) {
+    el.addEventListener('click', () => {
+      switch (el.dataset.camera) {
+        case 'zoom-in':
+          callbacks.zoomBy(1.28);
+          break;
+        case 'zoom-out':
+          callbacks.zoomBy(1 / 1.28);
+          break;
+        case 'turn-left':
+          callbacks.rotateTable(-1, activeCap ?? undefined);
+          break;
+        case 'turn-right':
+          callbacks.rotateTable(1, activeCap ?? undefined);
+          break;
+        case 'find-train':
+          setCameraOpen(false);
+          callbacks.toggleFollow();
+          cameraMenu.focus();
+          break;
+        case 'train-view':
+          setCameraOpen(false);
+          callbacks.toggleTrainView();
+          cameraMenu.focus();
+          break;
+      }
+    });
+  }
+  const closeCameraOutside = (event: PointerEvent) => {
+    if (
+      !cameraPanel.hidden &&
+      !cameraPanel.contains(event.target as Node) &&
+      !cameraMenu.contains(event.target as Node)
+    )
+      setCameraOpen(false);
+  };
+  document.addEventListener('pointerdown', closeCameraOutside);
   const panel = root.querySelector<HTMLElement>('.toy-panel')!;
   const selectionBar = root.querySelector<HTMLElement>('.toy-selection')!;
   const placement = root.querySelector<HTMLElement>('.toy-placement')!;
@@ -858,6 +938,9 @@ export function createUI(
     undo.disabled = state.canUndo === false;
     loopTrigger.hidden = !state.canCloseLoop;
     above.setAttribute('aria-pressed', String(!!state.above));
+    cameraFollow.setAttribute('aria-pressed', String(!!state.following));
+    cameraTrain.setAttribute('aria-pressed', String(!!state.trainView));
+    cameraMenu.classList.toggle('is-following', !!state.following || !!state.trainView);
     for (const [tool, el] of dockButtons) el.setAttribute('aria-expanded', String(tray === tool));
     dock.hidden = !!placementKind || panelView === 'build-style';
     renderPanel();
@@ -989,7 +1072,12 @@ export function createUI(
         if (control.matches(':hover, :focus-visible')) control.classList.add('is-label-dismissed');
       }
     }
-    if (event.key === 'Escape' && panelView !== 'main' && tray) {
+    if (event.key === 'Escape' && !cameraPanel.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      setCameraOpen(false);
+      cameraMenu.focus();
+    } else if (event.key === 'Escape' && panelView !== 'main' && tray) {
       event.preventDefault();
       event.stopPropagation();
       backPanel();
@@ -1044,6 +1132,11 @@ export function createUI(
       const label = t(key);
       el.setAttribute('aria-label', label);
       el.querySelector('span')!.textContent = label;
+    }
+    cameraPanel.setAttribute('aria-label', t('cameraActions'));
+    for (const [action, label] of cameraActions) {
+      const el = cameraPanel.querySelector<HTMLButtonElement>('.toy-camera-' + action)!;
+      el.querySelector('span')!.textContent = t(label);
     }
     for (const [tool, , label] of dockTools) {
       const el = dockButtons.get(tool)!;
@@ -1164,6 +1257,7 @@ export function createUI(
       clearTimeout(timer);
       clearTouchLabel();
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', closeCameraOutside);
       window.removeEventListener('resize', onResize);
       root.remove();
     },

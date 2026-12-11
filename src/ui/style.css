@@ -51,6 +51,75 @@
 .toy-menu {
   margin-inline-end: 18px;
 }
+.toy-toolbar-view {
+  position: relative;
+}
+.toy-camera-menu[aria-expanded='true'],
+.toy-camera-menu.is-following {
+  background: linear-gradient(#d5edce, #a4d3a6);
+  border-color: #f0ffe9;
+}
+.toy-camera-panel {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  top: calc(100% + 10px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: min(220px, calc(100vw - 24px));
+  padding: 8px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  pointer-events: auto;
+  background: #fff2dcfa;
+  border: 2px solid #fff9eb;
+  border-radius: 23px;
+  box-shadow:
+    0 5px 14px #77512b40,
+    inset 0 -3px 5px #c59c6a24;
+}
+.toy-camera-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 66px;
+  gap: 3px;
+  padding: 5px 4px;
+  border: 1px solid #e5c99f;
+  border-radius: 15px;
+  background: linear-gradient(#fffaf0, #f4e0bb);
+  color: #674831;
+  font-size: 12px !important;
+  font-weight: 750 !important;
+  line-height: 1.15;
+  text-align: center;
+}
+.toy-camera-action img {
+  width: 30px;
+  height: 30px;
+  pointer-events: none;
+}
+.toy-camera-turn-right img {
+  transform: scaleX(-1);
+}
+.toy-camera-action[aria-pressed='true'] {
+  border-color: #80b789;
+  background: linear-gradient(#e3f5d9, #acd7aa);
+}
+@media (hover: hover) {
+  .toy-camera-action:hover {
+    border-color: #a67d52;
+    background: #f8e3bf;
+  }
+}
+@media (max-width: 360px) {
+  .toy-toolbar .toy-toolbar-button {
+    width: 44px;
+    height: 44px;
+  }
+}
 .toy-toolbar-button {
   position: relative;
   display: grid;

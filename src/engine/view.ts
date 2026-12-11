@@ -46,7 +46,7 @@ import { capHeight, capKinds, trackFeaturePose, type Cap, type TrackEnd } from '
 import { crossingMotion, TRAILING_CAR_OFFSET, type Crossing } from '../world/traffic';
 import { CONNECTOR_CENTER, TRACK_HEIGHT } from '../track/mesh';
 import { createCatalog, recipeKey, type Recipe } from './catalog';
-import { createCameraMotion } from './camera';
+import { createCameraMotion, type CameraAngle } from './camera';
 import { renderThumbnails, trayRecipes } from './thumbnails';
 import { capFan, createSnapFeedback } from './connectors';
 import { buildDemoSnow } from './snow';
@@ -94,12 +94,12 @@ export function createView(
     demo = false,
     snowy = false,
     onFollowStop,
-    onAboveInterrupt,
+    onAngleChange,
   }: {
     demo?: boolean;
     snowy?: boolean;
     onFollowStop?: () => void;
-    onAboveInterrupt?: (above: boolean) => void;
+    onAngleChange?: (angle: CameraAngle) => void;
   } = {},
 ) {
   const renderer = new WebGLRenderer({
@@ -133,13 +133,14 @@ export function createView(
   const controls = new MapControls(camera, canvas);
   controls.target.set(0, 9, -9);
   controls.enableRotate = false;
+  controls.zoomToCursor = true;
   controls.screenSpacePanning = false;
   controls.minZoom = 0.32;
   controls.maxZoom = 4;
   controls.enabled = !demo;
   if (!demo) controls.listenToKeyEvents(canvas);
   controls.update();
-  const cameraMotion = createCameraMotion(camera, controls, canvas, onFollowStop, onAboveInterrupt);
+  const cameraMotion = createCameraMotion(camera, controls, canvas, onFollowStop, onAngleChange);
 
   const sun = new DirectionalLight(snowy ? 0xfff7eb : 0xfff0d7, 3.25);
   sun.position.set(-260, 440, 130);
@@ -375,10 +376,7 @@ export function createView(
     });
     if (bounds.isEmpty()) return;
 
-    const left = -0.88;
-    const right = 0.88;
-    const bottom = portrait ? -0.66 : -0.72;
-    const top = 0.86;
+    const { left, right, bottom, top } = cameraMotion.safeFrame();
     const size = bounds.getSize(new Vector2());
     const limit = Math.min((right - left) / size.x, (top - bottom) / size.y, 1);
     const zoom = Math.max(controls.minZoom, camera.zoom * limit);
@@ -530,10 +528,12 @@ export function createView(
       }
       return images[key];
     },
-    showTown(immediately = false) {
-      cameraMotion.showTown([world, ...cars], immediately);
+    showTown(immediately = false, onlyIfNeeded = false) {
+      cameraMotion.showTown([world, ...cars], immediately, onlyIfNeeded);
     },
-    setAbove: cameraMotion.setAbove,
+    setAngle: cameraMotion.setAngle,
+    rotateTable: cameraMotion.rotateTable,
+    zoomBy: cameraMotion.zoomBy,
     setFollowing: cameraMotion.setFollowing,
     stopCameraMotion: cameraMotion.stopCameraMotion,
     updateCamera: cameraMotion.updateCamera,
@@ -766,6 +766,7 @@ export function createView(
         }
         const ahead = poseOnRoute(route, distance + 48);
         cameraMotion.follow({
+          y: engine.position.y + 17,
           x: engine.position.x * 0.65 + ahead.x * 0.35,
           z: engine.position.z * 0.65 + ahead.z * 0.35,
         });

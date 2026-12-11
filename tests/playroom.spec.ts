@@ -64,7 +64,7 @@ test('shows toolbar icon labels on hover, keyboard focus, or tap', async ({
   await start(page);
   const toolbar = page.getByRole('group', { name: 'Playroom controls' });
   const controls = toolbar.getByRole('button');
-  await expect(controls).toHaveCount(5);
+  await expect(controls).toHaveCount(6);
   for (const control of await controls.all()) {
     await expect(control.locator('img')).toHaveJSProperty('complete', true);
     await expect(control.locator('img')).toHaveJSProperty('naturalWidth', 32);
@@ -675,7 +675,10 @@ test('finds distant railways and switches viewing angle without editing the town
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page);
   const remote = page.getByRole('button', { name: 'Add track piece at route 2 end' });
-  await expect(remote).toBeHidden();
+  // Reopening a large saved railway automatically fits both lines.
+  await expect(remote).toBeVisible();
+  await page.locator('#railway-canvas').focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
   await page.getByRole('button', { name: 'Show my town' }).click();
   await expect(page.getByRole('button', { name: /Add track piece/ })).toHaveCount(4);
   const previous = (await remote.boundingBox())!;
@@ -711,6 +714,8 @@ test('follows the moving train until the child drags the table', async ({ page }
   const x = viewport.width * 0.45;
   const y = viewport.height * 0.4;
   await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -180);
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.down();
   await page.mouse.move(x + 75, y + 20, { steps: 4 });
   await page.mouse.up();

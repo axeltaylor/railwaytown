@@ -1,6 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './classic-fixture';
 import { enterTown, reloadTown } from './start-town';
+import { routesOf } from '../src/world/layout';
+import { rotateScenery } from '../src/world/placement';
 
 const storageKey = 'railwaytown.playroom.v1';
 
@@ -130,14 +132,31 @@ test('places, turns, reloads and prints the village cottage', async ({
   await cottage.click();
   const place = button('Place village cottage');
   const { width, height } = page.viewportSize()!;
-  for (const y of [0.35, 0.61, 0.49, 0.26]) {
-    if (isMobile) await page.touchscreen.tap(width * 0.33, height * y);
-    else await page.mouse.move(width * 0.33, height * y);
-    if (await place.isEnabled()) break;
+  // A fitted portrait view maps screen positions differently. Find a spot with
+  // room for both the initial footprint and the following 45° rotation.
+  let placed: Awaited<ReturnType<typeof saved>> | undefined;
+  for (const [x, y] of [
+    [0.16, 0.22],
+    [0.82, 0.22],
+    [0.16, 0.74],
+    [0.82, 0.74],
+    [0.33, 0.35],
+  ]) {
+    if (isMobile) await page.touchscreen.tap(width * x, height * y);
+    else await page.mouse.move(width * x, height * y);
+    if (!(await place.isEnabled())) continue;
+    await place.click();
+    const candidate = await saved(page);
+    const layout = candidate.current;
+    if (rotateScenery(layout, routesOf(layout), layout.scenery.length - 1) !== layout) {
+      placed = candidate;
+      break;
+    }
+    await button('Undo last action').click();
+    await button('Scenery').click();
+    await cottage.click();
   }
-  await expect(place).toBeEnabled();
-  await place.click();
-  const placed = await saved(page);
+  expect(placed).toBeDefined();
   expect(placed.current.scenery.at(-1)).toMatchObject({ kind: 'cottage' });
   await button('From above').click();
   await button('Show my town').click();
