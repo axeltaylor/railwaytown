@@ -1,7 +1,14 @@
 import { expect, it } from 'vitest';
 import { HILL_APPROACHES, TRACK_VARIANTS, type TrackKind } from '../track/path';
 import { isLayout, poseOnRoute, routesOf, starterLayout, type Layout } from './layout';
-import { applyTrackEdit, hillEdit, swapChoices, swapTrack } from './track-edits';
+import {
+  applyTrackEdit,
+  hillEdit,
+  removeTrack,
+  swapChoices,
+  swapTrack,
+  trackRemovalBlock,
+} from './track-edits';
 
 function town(kinds: TrackKind[]): Layout {
   return {
@@ -15,6 +22,53 @@ function town(kinds: TrackKind[]): Layout {
   };
 }
 const straightaway = (): TrackKind[] => Array(5).fill('straight');
+
+it.each([0, 1])('opens route %i at any loop piece without disturbing the town', (line) => {
+  const loop = town(['left-up', 'viaduct', 'left-down', 'left', 'straight', 'left']);
+  loop.segments[4].feature = 'crossing';
+  const separate = town(['straight', 'right', 'straight']);
+  const other = { start: { x: 800, z: 400, heading: 0 }, segments: separate.segments };
+  const layout: Layout =
+    line === 0
+      ? { ...loop, tracks: [other] }
+      : { ...separate, tracks: [{ start: other.start, segments: loop.segments }] };
+  const routes = routesOf(layout);
+  const before = routes[line];
+  expect(before.closed).toBe(true);
+  for (const index of before.spans.keys()) {
+    expect(trackRemovalBlock(routes, line, index)).toBeUndefined();
+    const opened = removeTrack(layout, routes, line, index);
+    const after = routesOf(opened);
+    const expected = [...before.spans.slice(index + 1), ...before.spans.slice(0, index)];
+    expect(after[line].closed).toBe(false);
+    expect(after[line].spans).toHaveLength(expected.length);
+    expect(isLayout(JSON.parse(JSON.stringify(opened)))).toBe(true);
+    expect(after[1 - line]).toEqual(routes[1 - line]);
+    for (const [i, span] of after[line].spans.entries()) {
+      const original = expected[i];
+      expect(span.kind).toBe(original.kind);
+      expect(span.variant).toBe(original.variant);
+      expect(span.feature).toBe(original.feature);
+      expect(span.start.x).toBeCloseTo(original.start.x, 6);
+      expect(span.start.z).toBeCloseTo(original.start.z, 6);
+      expect(Math.cos(span.start.heading - original.start.heading)).toBeCloseTo(1, 6);
+    }
+  }
+});
+
+it('keeps open-line middle pieces and the last main track protected', () => {
+  const layout = town(['straight', 'left', 'straight']);
+  const routes = routesOf(layout);
+  expect(trackRemovalBlock(routes, 0, 1)).toBe('removeEndOnly');
+  expect(removeTrack(layout, routes, 0, 1)).toBe(layout);
+  expect(removeTrack(layout, routes, 0, 0).segments).toEqual(layout.segments.slice(1));
+  expect(removeTrack(layout, routes, 0, 2).segments).toEqual(layout.segments.slice(0, -1));
+  const single = town(['straight']);
+  single.tracks = [{ start: { x: 0, z: 500, heading: 0 }, segments: single.segments }];
+  expect(trackRemovalBlock(routesOf(single), 0, 0)).toBe('keepTrack');
+  expect(removeTrack(single, routesOf(single), 0, 0)).toBe(single);
+  expect(removeTrack(single, routesOf(single), 1, 0).tracks).toBeUndefined();
+});
 
 it('raises a closed loop across its storage seam and restores every original style', () => {
   const layout = town([

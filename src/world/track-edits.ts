@@ -29,6 +29,33 @@ export function applyTrackEdit(layout: Layout, edit: TrackEdit): Layout {
   return replaceRoute(layout, edit.route, { start: chain.start ?? origin, segments: pieces });
 }
 
+export function trackRemovalBlock(routes: Route[], line: number, index: number) {
+  const { spans, closed } = routes[line];
+  if (line === 0 && spans.length === 1) return 'keepTrack';
+  if (!closed && index !== 0 && index !== spans.length - 1) return 'removeEndOnly';
+}
+
+export function removeTrack(layout: Layout, routes: Route[], line: number, index: number) {
+  if (trackRemovalBlock(routes, line, index)) return layout;
+  const route = routes[line];
+  const pieces = line === 0 ? layout.segments : layout.tracks![line - 1].segments;
+  if (pieces.length === 1) return replaceRoute(layout, line, null);
+  // A loop has no physical ends. Start the remaining chain just after the gap
+  // and wrap across the old seam so every surviving piece stays in place.
+  if (route.closed)
+    return replaceRoute(layout, line, {
+      start: route.spans[(index + 1) % pieces.length].start,
+      segments: [...pieces.slice(index + 1), ...pieces.slice(0, index)],
+    });
+  return replaceRoute(
+    layout,
+    line,
+    index === 0
+      ? { start: route.spans[1].start, segments: pieces.slice(1) }
+      : { start: route.start, segments: pieces.slice(0, -1) },
+  );
+}
+
 // Temporarily expose the two connectors of the piece being replaced so the
 // normal placement checks can test the new body against both neighbors.
 function fitsReplacement(

@@ -4,6 +4,8 @@ import {
   swapChoices,
   swapTrack,
   applyTrackEdit,
+  removeTrack,
+  trackRemovalBlock,
   type TrackEdit,
 } from '../world/track-edits';
 import type { Pose, TrackKind } from '../track';
@@ -112,12 +114,6 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
     return route === 0 ? history.layout.segments : history.layout.tracks![route - 1].segments;
   }
 
-  function trackRemovalBlock(route: number, index: number) {
-    const length = routes[route].spans.length;
-    if (route === 0 && length === 1) return 'keepTrack';
-    if (index !== 0 && index !== length - 1) return 'removeEndOnly';
-  }
-
   function selectedCrossing() {
     if (selection?.type === 'track' || selection?.type === 'bus')
       return crossings.get(routes[selection.route].spans[selection.index]);
@@ -164,7 +160,7 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
           addRamps: isDeck(kind) && pieces.length === 1,
           moveTrain: next.route > 0,
           canRotate: canRotateTrack(routes[next.route]),
-          removeBlocked: trackRemovalBlock(next.route, next.index),
+          removeBlocked: trackRemovalBlock(routes, next.route, next.index),
         },
       });
     } else if (next.type === 'scenery') {
@@ -208,12 +204,16 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
       [...crossings].map(([span, state]) => [crossingKey(span), state]),
     );
     crossings.clear();
+    const shiftedTravel = travel + travelOffset(previous, route);
+    // Opening a loop can move distance zero past the train on the old route.
+    // Wrap on the old circumference before clamping to the surviving track.
+    const adjustedTravel =
+      previous.closed && !route.closed
+        ? ((shiftedTravel % previous.length) + previous.length) % previous.length
+        : shiftedTravel;
     travel = Math.max(
       0,
-      Math.min(
-        trainDistance ?? travel + travelOffset(previous, route),
-        route.closed ? route.length : route.length - 22,
-      ),
+      Math.min(trainDistance ?? adjustedTravel, route.closed ? route.length : route.length - 22),
     );
     view.rebuild(history.layout, routes);
     for (const line of routes) {
@@ -724,18 +724,13 @@ export function startPlayroom(host: HTMLElement, history: TownHistory, returnToM
         }
         if (selection?.type !== 'track') return;
         const { route: routeIndex, index } = selection;
-        if (trackRemovalBlock(routeIndex, index)) return;
         const route = routes[routeIndex];
-        const pieces = segmentsOf(routeIndex);
-        const remaining =
-          pieces.length === 1
-            ? null
-            : index === 0
-              ? { start: route.spans[1].start, segments: pieces.slice(1) }
-              : { start: route.start, segments: pieces.slice(0, -1) };
+        const next = removeTrack(history.layout, routes, routeIndex, index);
+        if (next === history.layout) return;
         selection = null;
-        commit(replaceRoute(history.layout, routeIndex, remaining));
-        if (remaining) view.revealEnd(routes[routeIndex], index === 0 ? 'start' : 'exit');
+        commit(next);
+        if (route.spans.length > 1)
+          view.revealEnd(routes[routeIndex], index === route.spans.length - 1 ? 'exit' : 'start');
       },
       capHeightAction({ route, end }) {
         const line = routes[route];
